@@ -88,3 +88,60 @@ Baseline 0.1 and owner-approved MVP Specification v0.3 were not amended.
 
 **Evidence source:** Owner-provided terminal output from the 2026-11-09
 Ubuntu test runs and read-only inspection of the checked-in implementation.
+
+## 6. TD-R09 Historical Clearance Snapshots Verification
+
+**Decision:** TD-R09 — Assignment-time snapshots for clearance requests and requirement records
+**Verification scope:** Database schema upgrade, backfill, assignment service, API read/decision queries, snapshot immutability, and 5 dedicated test databases
+**Status:** Owner-run automated verification completed on 2026-12-04. The final aggregate run passed 116 tests in total, with zero failures and zero skips, across the five designated TD-R09 scratch/test databases. This verifies the tested implementation paths; it is not institutional acceptance, a production-readiness assessment, or a security certification.
+
+### 6.1 Test Execution Summary
+
+| Test suite / command | Target | Total | Passed | Failed | Skipped | Purpose |
+|---|---|---:|---:|---:|---:|---|
+| Backend unit tests (`npm test`) | No database | 37 | 37 | 0 | 0 | Domain, authentication, database safety, demo-password reset, safe diagnostics, and catalog-comparator tests |
+| TD-R09 Fresh & Legacy (`npm run test:td-r09:fresh-legacy`) | `cdcms_td_r09_fresh_test`; `cdcms_td_r09_legacy_test` | 2 | 2 | 0 | 0 | Fresh schema creation, repeatable constraints, authentic legacy upgrade/backfill, history preservation, and fresh-versus-upgraded catalog comparison |
+| TD-R09 Broken & Matrix (`npm run test:td-r09:broken-matrix`) | `cdcms_td_r09_broken_test`; `cdcms_td_r09_matrix_test` | 40 | 40 | 0 | 0 | Broken legacy fixture, controlled migration failures, partial/incomplete snapshot matrix, rollback, foreign-key definition validation, and CHECK constraint-validation cases |
+| Integration & Regressions (`npm run test:integration`) | `cdcms_td_r09_integration_test` | 37 | 37 | 0 | 0 | API workflows, assignment behavior, historical reads, snapshot immutability, duplicate assignment, configuration changes, and diagnostic confidentiality |
+| **Total** | **All five designated databases** | **116** | **116** | **0** | **0** | **Final aggregate execution: `ALLOW_TEST_DATABASE_RESET=YES npm run test:td-r09` ran all four suites in sequence.** |
+
+The owner supplied terminal output for the final aggregate command on 2026-12-04. It executed the backend unit, fresh/legacy, broken/matrix, and integration suites in sequence. The final run completed without the earlier `pg` overlapping-query deprecation warning. The integration output contained two `P0001` log messages during the FS-15 fault-injection rollback tests, and both corresponding tests passed.
+
+Before database tests, the owner audited and configured `backend/.env` so `DATABASE_URL` targeted `cdcms_td_r09_fresh_test`, `TEST_DATABASE_URL` targeted `cdcms_td_r09_integration_test`, `ALLOW_DEV_DATABASE=NO`, and `ALLOW_DEV_MIGRATIONS=NO`. `ALLOW_TEST_DATABASE_RESET=YES` was supplied only to the individual database-test commands. The test suites reported the expected remaining targets in their output. `cdcms_dev` was not configured as a test target.
+
+### 6.2 Migration, Rollback, and Catalog Verification
+
+- Fresh schema creation and repeated schema application passed against `cdcms_td_r09_fresh_test`.
+- The authentic legacy fixture upgraded and backfilled successfully against `cdcms_td_r09_legacy_test`; the test reported history preservation and fresh-versus-upgraded catalog equivalence.
+- The one-foreign-key-removed legacy fixture failed safely and its rollback test passed against `cdcms_td_r09_broken_test`.
+- The broken/matrix suite passed all 40 tests across `cdcms_td_r09_broken_test` and `cdcms_td_r09_matrix_test`, including the combined partial record where applicability snapshot values are `(1,1,1)` while `requirement_code_snapshot` is NULL and the other required snapshot fields are populated. The migration aborted before backfill and the rollback assertions passed.
+- The suite also passed cases for wrong same-named constraints, non-CHECK constraints, required CHECK constraints created `NOT VALID`, and same-named foreign keys with incorrect `ON UPDATE CASCADE` or `MATCH FULL` actions.
+
+### 6.3 Pre-Upgrade Backfill Limitation
+
+Pre-upgrade rows were backfilled from their currently linked configuration at the time of schema application. This process cannot reconstruct historical values that were renamed or modified prior to the TD-R09 backfill. Exact historical recovery for changes made before the backfill is not claimed.
+
+### 6.4 Preserved Capabilities Supported by Test Output and Source Review
+
+- Requirement identity, code, and display name captured and preserved.
+- Mandatory status and rejection-remark policy preserved independently of template edits.
+- Template name/code and academic-period label/code context preserved independently of subsequent renames.
+- Student program and applicable-program display context preserved.
+- Responsible office ID and display name preserved through historical reads even after office deactivation.
+- Historical staff and student display reads remain functional after configuration deactivation.
+- Schema reapplication is idempotent and preserves existing snapshot values.
+- Duplicate assignment leaves all 17 snapshot fields and existing request/requirement records unchanged, including legitimate NULL applicability snapshots.
+- A later assignment captures the updated requirement definition reference, code, and name while the historical assignment retains its original snapshots.
+- Diagnostic confidentiality is exercised using a real constraint failure, connection failure, and Pool connection-acquisition failure; the sanitizer's allowlisted diagnostic behavior is also covered by unit tests.
+
+### 6.5 Explicit Out-of-Scope Items and Boundaries
+
+- **Instructor responsibility history:** Not implemented; IR-003 remains unresolved pending separate institutional policy decision.
+- **Office staff membership valid-time history:** Not implemented; current active office-staff assignment governs reviewer authorization.
+- **Retroactive correction/reassignment:** No retroactive correction or reassignment operations were introduced.
+- **Database-level immutability:** Application-level immutability is implemented; direct privileged SQL updates are not prevented.
+- **Broader history requirements:** RH-003 broader interpretation remains open. Acceptance of TD-R09 does not close broader historical requirements beyond office-level snapshots.
+- **Pre-upgrade historical truth:** Values changed before backfill cannot be reconstructed from the current linked configuration.
+- **Verification boundary:** Test success covers the automated paths listed above. It does not establish institutional policy approval, production security, Windows compatibility, or full MVP completion.
+
+**Evidence source:** Owner-provided Ubuntu terminal output for `npm test`, `npm run test:td-r09:fresh-legacy`, `npm run test:td-r09:broken-matrix`, and `npm run test:integration`, dated 2026-12-04; review of the implementation and test changes. Database execution was performed by the project owner, not by this documentation reviewer.

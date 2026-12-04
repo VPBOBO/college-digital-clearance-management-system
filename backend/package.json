@@ -14,8 +14,11 @@
     "db:seed": "node src/seed.js",
     "db:reset:test": "node scripts/reset-test-database.js",
     "db:setup": "npm run db:migrate && npm run db:seed",
-    "test": "node --test test/domain.test.js test/auth.test.js test/db-safety.test.js test/demo-password-reset.test.js",
+    "test": "node --test test/domain.test.js test/auth.test.js test/db-safety.test.js test/demo-password-reset.test.js test/safe-diagnostics.test.js test/catalog-comparator.test.js",
     "test:integration": "node --test test/integration.test.js",
+    "test:td-r09:fresh-legacy": "node --test test/td_r09_fresh_and_legacy.test.js",
+    "test:td-r09:broken-matrix": "node --test test/td_r09_broken_and_matrix.test.js",
+    "test:td-r09": "npm run test && npm run test:td-r09:fresh-legacy && npm run test:td-r09:broken-matrix && npm run test:integration",
     "db:reset-demo-passwords": "node scripts/reset-demo-passwords.js"
   },
   "dependencies": {
