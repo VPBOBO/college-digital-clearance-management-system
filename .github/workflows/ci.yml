@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   backend-tests:
-    name: Backend Tests (122)
+    name: Backend Tests (125)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -84,6 +84,10 @@ jobs:
       - name: Run P4 instructor integration tests (4)
         working-directory: backend
         run: npm run test:instructor
+
+      - name: Run P6 end-to-end acceptance tests (3)
+        working-directory: backend
+        run: npm run test:acceptance
 
   web-build:
     name: Web Production Build

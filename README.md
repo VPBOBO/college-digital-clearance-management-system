@@ -62,7 +62,7 @@ The project owner's Ubuntu setup has been tested with Node.js 26.13.0, PostgreSQ
 
 ## What has been tested
 
-As of 2026-12-09, automated verification passes across **122/122 backend tests** (37 unit, 2 fresh/legacy TD-R09, 40 broken/matrix TD-R09, 37 core integration, 2 P3 admin, and 4 P4 instructor integration tests), the **Vite web production build**, and the **Android debug APK build** (`./gradlew assembleDebug`), with continuous verification running in GitHub Actions CI. Earlier physical-phone Android sign-in was reported for the first slice; physical-device re-testing of the updated P4 Android view and teammate verification of `SETUP-WINDOWS.md` remain open. See [TESTING.md](TESTING.md) and [docs/development-progress.md](docs/development-progress.md) for details.
+As of 2026-12-10, automated verification passes across **125/125 backend tests** (37 unit, 2 fresh/legacy TD-R09, 40 broken/matrix TD-R09, 37 core integration, 2 P3 admin, 4 P4 instructor, and 3 P6 end-to-end acceptance tests), the **Vite web production build**, and the **Android debug APK build** (`./gradlew assembleDebug`), with continuous verification running in GitHub Actions CI. Earlier physical-phone Android sign-in was reported for the first slice; physical-device re-testing of the updated P4 Android view and teammate verification of `SETUP-WINDOWS.md` remain open. See [TESTING.md](TESTING.md), [docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md](docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md), and [docs/development-progress.md](docs/development-progress.md) for details.
 
 ## GitHub repository
 
