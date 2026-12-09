@@ -21,7 +21,8 @@
     "test:td-r09": "npm run test && npm run test:td-r09:fresh-legacy && npm run test:td-r09:broken-matrix && npm run test:integration",
     "db:reset-demo-passwords": "node scripts/reset-demo-passwords.js",
     "test:admin": "node --test test/admin-p3.test.js",
-    "test:instructor": "node --test test/instructor-p4.test.js"
+    "test:instructor": "node --test test/instructor-p4.test.js",
+    "test:acceptance": "node --test test/acceptance-p6.test.js"
   },
   "dependencies": {
     "argon2": "0.45.2",

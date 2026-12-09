@@ -1,34 +1,27 @@
 # Project Progress
 
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
-This page is a quick view of the project. Latest authentication/session verification is recorded in [`implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-09.md); earlier build and test results are in [`implementation/BUILD_AND_TEST_STATUS_2026-11-08.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-08.md).
+Status labels follow **TD-019** (`Suggested`, `In Progress`, `Implemented`, `Verified`, `Blocked`). These describe project-work status and do not change Requirements Baseline 0.1 or open institutional decision statuses.
 
-| Area | Current status | Notes / next step |
+Latest build, test, and MAC-001–MAC-011 verification report: [`implementation/BUILD_AND_TEST_STATUS_2026-12-10.md`](implementation/BUILD_AND_TEST_STATUS_2026-12-10.md) (earlier archived reports: [`2026-11-09`](implementation/BUILD_AND_TEST_STATUS_2026-11-09.md), [`2026-11-08`](implementation/BUILD_AND_TEST_STATUS_2026-11-08.md)).
+
+| Area | TD-019 Status | Recorded Evidence / Remaining Gap |
 |---|---|---|
-| Requirements Baseline 0.1 | In use | The original baseline and its change history are preserved. The actual clearance form and institutional policies are still unavailable. |
-| MVP specification v0.3 | Working project scope | Adopted by the owner as the working MVP foundation on 2026-11-07. It does not replace the baseline. |
-| Backend | First working slice implemented | API, sign-in, office review, decisions, history, assignment, and derived completion are present. |
-| Backend unit tests | Passed — 37/37 | Owner ran the updated `npm test` suite on 2026-12-04; 37 passed, 0 failed, 0 skipped. See the TD-R09 verification section in the 2026-11-09 build/test status report. |
-| PostgreSQL integration tests | Passed — 37/37 | Owner ran the updated integration suite on 2026-12-04 against `cdcms_td_r09_integration_test`; 37 passed, 0 failed, 0 skipped. See the TD-R09 verification section in the 2026-11-09 build/test status report. |
-| TD-R09 historical snapshots | Implemented; automated verification passed — 116/116 | Final aggregate `ALLOW_TEST_DATABASE_RESET=YES npm run test:td-r09` passed 116 tests, 0 failed, 0 skipped across five designated scratch/test databases on 2026-12-04. This does not complete the full MVP or resolve the documented historical-policy limitations. |
-| Authentication/session verification | Partially verified | TD-R01 is owner-established. AUTH-04, AUTH-05 and AUTH-06 passed dedicated integration tests. Other checks and Android restart behavior are qualified in the 2026-11-09 build/test status report. |
-| Staff website | First-slice demo working | The owner reports both reviewer accounts signed in after the password reset and saw their expected office-specific sample records. The production build was also reported successful. |
-| Android student app | Updated for P4 (debug APK build verified) | Displays requirement codes, Office vs. Instructor responsibility (`responsibilityType` / `responsibleParty`), requirement instructions, and reviewer remarks; `./gradlew assembleDebug` succeeded on 2026-12-09. In-memory session restart/expiry on physical device remains untested. |
-| Admin screens | Implemented (P3); automated verification passed — 2/2 | Web Admin Portal (`/api/admin/*`) covers users, catalogs, templates, clearance assignment, instructor assignments, and immutable audit logs (`npm run test:admin`). |
-| Instructor workflow | Implemented (P4 demo boundary); automated verification passed — 4/4 | Scoped `/api/instructor/*` API, `InstructorDashboard`, parallel TD-R09-safe persistence, append-only history, and combined student completion (`npm run test:instructor`). Institutional subject/enrollment mapping (`IR-003`) remains open. |
-| Windows setup | Not verified | A teammate needs to complete the Windows setup guide and record the outcome. |
-| Node.js team version | Open | Node.js 26.13.0 is the owner's working version; the final team standard has not been selected. |
-| Repository | Public on GitHub | `main` is on the project owner's personal GitHub account. |
-| TD-020 publication review | Partially completed; still in progress | The machine-specific hardware details found in the initial history were removed and the initial commit was rewritten. Other repository, GitHub, and institutional-policy checks remain. See the publication review note. |
-| TD-R15 repository ownership | Current account selected in practice | The repository is currently under the owner's personal account. Long-term administrator succession/transfer arrangements are not yet recorded. |
-| TD-R17 school publication and licensing rules | Open | Check school rules. No license is included or implied. |
-| Full MVP | In progress (122/122 backend tests + web build passing) | Core office, admin (P3), and demo instructor (P4) workflows are implemented and verified in automated tests. Institutional policies, SIS/enrollment instructor mapping (`IR-003`), Windows verification, and publication checks remain open. |
+| Requirements Baseline 0.1 & MVP Spec v0.3 | Verified | Baseline 0.1 preserved; MVP Spec v0.3 adopted as working scope on 2026-11-07. Actual clearance form (`SRC-FORM`) and institutional policies (`SRC-INST`) remain unavailable. |
+| Backend API & PostgreSQL schema (P2–P4) | Verified | Express + PostgreSQL API implementing auth/sessions (`TD-R01`), RBAC, office/instructor processing, admin setup, TD-R09 snapshots, append-only history/audit triggers, and DA-11 demo completion. |
+| Backend automated test suite | Verified | **125/125 passed, 0 failed, 0 skipped** across unit (37), TD-R09 fresh/legacy & broken/matrix (42), core integration (37), P3 admin (2), P4 instructor (4), and P6 E2E acceptance (3) locally and in GitHub Actions CI. |
+| Web portal (Admin, Office, Instructor, Student) | Implemented | Full P3 Admin, Office Reviewer, P4 Instructor (demo boundary), and Student views implemented; `npm run build` verified locally and in CI. Team live walkthrough pending for P7. |
+| Android student app (P5 / P4 display) | Implemented | Displays Office and Instructor items, requirement codes, instructions, remarks, and backend completion; `./gradlew assembleDebug` verified locally and in CI. Physical-device/emulator re-test of P4 updates and session restart/expiry remains open (`MAC-008`). |
+| P6 End-to-End acceptance verification | In Progress | Automated acceptance suite (`backend/test/acceptance-p6.test.js`, 3/3 passing) and `BUILD_AND_TEST_STATUS_2026-12-10.md` cover `MAC-002`–`MAC-007`, `MAC-009`–`MAC-010`, and automated portions of `MAC-011`. Windows setup (`MAC-001`), Android device re-test (`MAC-008`), and live team demo remain open. |
+| CI pipeline (`.github/workflows/ci.yml`) | Verified | Three-job pipeline runs Backend Tests (125), Web Production Build, and Android Debug Build on every push/PR to `main`. |
+| Windows setup (`SETUP-WINDOWS.md`) | In Progress | Guides updated for all 7 demo accounts; not yet verified on teammates' Windows machines (`MAC-001`). |
+| Institutional instructor enrollment mapping (`IR-003`) | Blocked | Blocked on official institutional/SIS enrollment data; P4 uses admin-configured instructor-to-student assignments as an explicit demo boundary. |
+| Final sign-off extension (`TS-12`, `TS-13`) | Blocked | Explicitly deferred outside v0.3 MVP scope pending `AW-I05` institutional confirmation and owner approval. |
+| `TD-020` publication review & `TD-R17` school rules | In Progress | `TS-18` scan on 2026-12-09 confirmed 0 tracked secrets/private paths and clean noreply Git history. Institutional publication, ownership succession (`TD-R15`), and licensing rules remain open; no license is included. |
 
-## What to work on next
+## Next Steps (Closing P6 & P7)
 
-1. Have a Windows teammate follow `SETUP-WINDOWS.md` from a fresh clone and record the actual setup, database, and sign-in results.
-2. Continue the public-repository review and check applicable school publication and licensing rules.
-3. Continue building the admin and instructor parts of the MVP.
-
-A feature is not complete just because its code or a guide exists. Record what was actually run and what still needs checking.
+1. Have both Windows teammates follow `SETUP-WINDOWS.md` from a fresh clone and record actual setup, database, and sign-in outcomes (`MAC-001`).
+2. Re-test the updated P4 Android debug APK on an emulator or physical Android phone and record sign-in, metadata display, and session expiry behavior (`MAC-008`).
+3. Complete the P7 handover demo script, confirm team walkthrough readiness, and repeat the `TS-18` / `TD-020` safety check before final submission.

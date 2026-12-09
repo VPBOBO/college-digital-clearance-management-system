@@ -25,7 +25,8 @@ The original Requirements Baseline 0.1 remains the baseline authority. MVP speci
 ## Current progress and test notes
 
 - [`development-progress.md`](development-progress.md) — what's done, what's in progress, and what remains.
-- [`implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-09.md) — latest authentication/session test results and remaining verification gaps.
+- [`implementation/BUILD_AND_TEST_STATUS_2026-12-10.md`](implementation/BUILD_AND_TEST_STATUS_2026-12-10.md) — latest P6 build, test (125/125 backend), and MAC-001–MAC-011 verification status.
+- [`implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-09.md) — archived authentication/session and TD-R09 test results.
 - [`implementation/BUILD_AND_TEST_STATUS_2026-11-08.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-08.md) — detailed build and test results, with notes about how the results were obtained.
 - [`evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt`](evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt) — saved PostgreSQL integration-test output.
 - [`environment/M3_Environment_Readiness_Checklist_Ubuntu_Windows_v1.1.md`](environment/M3_Environment_Readiness_Checklist_Ubuntu_Windows_v1.1.md) — checks to complete on all three developer computers.

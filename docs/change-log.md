@@ -21,6 +21,17 @@ Rules: IDs are never reused. When a requirement is removed, its row is deleted f
 
 ## Entries
 
+### CHG-011 · 2026-12-10 · Add P6 end-to-end acceptance suite and MAC-001–MAC-011 verification report
+- Changed information: Added `backend/test/acceptance-p6.test.js` (`npm run test:acceptance`), wired it into GitHub Actions CI (raising automated backend coverage from 122 to 125 tests), and recorded the `2026-12-10` build, test, and `MAC-001`–`MAC-011` verification status report.
+- Previous value: Automated suites verified unit, TD-R09, core integration, P3 admin, and P4 instructor slices separately (122 tests total); no consolidated P6 end-to-end acceptance test or updated MAC-001–MAC-011 verification report existed after P3/P4 completion.
+- New value: `acceptance-p6.test.js` verifies the complete P3 → P4 → Student lifecycle (`P6-01`), `TS-10` seeded multi-event history preservation with 409 reopen blocking (`P6-02`), and the unified Web/Android student API contract (`P6-03`). `docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md` and `docs/development-progress.md` map recorded evidence and remaining open gaps (`MAC-001` Windows check, `MAC-008` Android device re-test, `TD-020`/`TD-R17`) using `TD-019` status labels.
+- Reason: Fulfill P6 end-to-end integration and acceptance evidence requirements without claiming unverified Windows or physical-device checks.
+- Source: P6 acceptance verification on branch `feat/p6-e2e-acceptance-and-report`, 2026-12-10.
+- Affected components: `backend/test/acceptance-p6.test.js`, `backend/package.json`, `.github/workflows/ci.yml`, `docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md`, `docs/development-progress.md`, `docs/README.md`, `README.md`, `TESTING.md`, and `docs/change-log.md`.
+- Implementation consequences: GitHub Actions CI runs 125 backend tests plus Web and Android builds on every PR to `main`.
+- Documents updated: `docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md`; `docs/development-progress.md`; `docs/README.md`; `README.md`; `TESTING.md`; `docs/change-log.md`.
+- Checklist updated: not applicable; Requirements Baseline 0.1 and MVP Specification v0.3 remain unchanged.
+
 ### CHG-010 · 2026-12-09 · Add Android debug build to CI and align root guides with P3/P4
 - Changed information: Added an `android-build` job (`./gradlew assembleDebug --no-daemon` on JDK 17) to `.github/workflows/ci.yml` and updated root project guides to match the merged P3/P4 feature set, seven demo accounts, and 122-test verification status.
 - Previous value: GitHub Actions CI ran only backend tests and the web production build; root guides (`README.md`, `HOW-TO-USE.md`, `TESTING.md`, `SETUP-WINDOWS.md`, `TROUBLESHOOTING.md`) still described the first slice with five demo accounts, no admin/instructor screens, and earlier 28-unit / 19-integration test counts.

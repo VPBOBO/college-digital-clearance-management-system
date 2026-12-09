@@ -11,14 +11,15 @@ This page separates automated checks already verified locally and in GitHub Acti
 | Core PostgreSQL integration tests (`npm run test:integration`) | 37 passed, 0 failed, 0 skipped | Verified locally and in GitHub Actions CI against `cdcms_td_r09_integration_test`. |
 | P3 admin integration tests (`npm run test:admin`) | 2 passed, 0 failed, 0 skipped | Verified locally (2026-12-09) and in GitHub Actions CI. |
 | P4 instructor integration tests (`npm run test:instructor`) | 4 passed, 0 failed, 0 skipped | Verified locally (2026-12-09) and in GitHub Actions CI. |
-| Total automated backend tests | **122 passed, 0 failed, 0 skipped** | Combined total across `test:td-r09` (116) + `test:admin` (2) + `test:instructor` (4). |
+| P6 end-to-end acceptance tests (`npm run test:acceptance`) | 3 passed, 0 failed, 0 skipped | Verified locally (2026-12-10) and in GitHub Actions CI covering full lifecycle, `TS-10` seeded history, and Web/Android API contract. |
+| Total automated backend tests | **125 passed, 0 failed, 0 skipped** | Combined total across `test:td-r09` (116) + `test:admin` (2) + `test:instructor` (4) + `test:acceptance` (3). |
 | Web production build (`npm run build`) | Completed successfully | Verified locally (Vite 8) and in GitHub Actions CI. |
 | Android debug build (`./gradlew assembleDebug`) | Completed successfully | Verified locally (Gradle 8.9, 2026-12-09) and configured in GitHub Actions CI. |
 | Web sign-in (reviewer demo) | Working — owner-reported (earlier slice) | Both reviewer accounts signed in and displayed office-specific sample records; full P3/P4 manual walkthrough pending team recording. |
 | Android student sign-in (physical phone) | Earlier first-slice sign-in working — P4 display re-test pending | Physical-phone sign-in was verified on the first slice; updated P4 Android metadata display and session restart/expiry behavior need device re-verification. |
 | Windows setup | Not tested yet | A teammate still needs to follow [SETUP-WINDOWS.md](SETUP-WINDOWS.md) on a Windows machine. |
 
-Earlier archived status reports remain in `docs/implementation/BUILD_AND_TEST_STATUS_2026-11-08.md` and `docs/implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`, and an earlier integration log is saved in `docs/evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt`.
+The latest MAC-001–MAC-011 verification report is in `docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md`. Earlier archived status reports remain in `docs/implementation/BUILD_AND_TEST_STATUS_2026-11-08.md` and `docs/implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`, and an earlier integration log is saved in `docs/evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt`.
 
 ## Run the backend unit tests
 
@@ -96,6 +97,7 @@ try {
     npm run test:td-r09
     npm run test:admin
     npm run test:instructor
+    npm run test:acceptance
 }
 finally {
     Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
