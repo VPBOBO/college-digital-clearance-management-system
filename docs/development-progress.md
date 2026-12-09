@@ -1,6 +1,6 @@
 # Project Progress
 
-**Last updated:** 2026-11-09
+**Last updated:** 2026-12-04
 
 This page is a quick view of the project. Latest authentication/session verification is recorded in [`implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-09.md); earlier build and test results are in [`implementation/BUILD_AND_TEST_STATUS_2026-11-08.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-08.md).
 
@@ -9,8 +9,9 @@ This page is a quick view of the project. Latest authentication/session verifica
 | Requirements Baseline 0.1 | In use | The original baseline and its change history are preserved. The actual clearance form and institutional policies are still unavailable. |
 | MVP specification v0.3 | Working project scope | Adopted by the owner as the working MVP foundation on 2026-11-07. It does not replace the baseline. |
 | Backend | First working slice implemented | API, sign-in, office review, decisions, history, assignment, and derived completion are present. |
-| Backend unit tests | Passed — 28/28 | Owner reran `npm test` on 2026-11-09; 28 passed, 0 failed, 0 skipped. See the 2026-11-09 build/test status report. |
-| PostgreSQL integration tests | Passed — 22/22 | Owner reran on 2026-11-09 against the verified local `cdcms_test` database; 22 passed, 0 failed, 0 skipped. Three focused session tests were added: expiry, logout/replay, and inactive account. See the 2026-11-09 build/test status report. |
+| Backend unit tests | Passed — 37/37 | Owner ran the updated `npm test` suite on 2026-12-04; 37 passed, 0 failed, 0 skipped. See the TD-R09 verification section in the 2026-11-09 build/test status report. |
+| PostgreSQL integration tests | Passed — 37/37 | Owner ran the updated integration suite on 2026-12-04 against `cdcms_td_r09_integration_test`; 37 passed, 0 failed, 0 skipped. See the TD-R09 verification section in the 2026-11-09 build/test status report. |
+| TD-R09 historical snapshots | Implemented; automated verification passed — 116/116 | Final aggregate `ALLOW_TEST_DATABASE_RESET=YES npm run test:td-r09` passed 116 tests, 0 failed, 0 skipped across five designated scratch/test databases on 2026-12-04. This does not complete the full MVP or resolve the documented historical-policy limitations. |
 | Authentication/session verification | Partially verified | TD-R01 is owner-established. AUTH-04, AUTH-05 and AUTH-06 passed dedicated integration tests. Other checks and Android restart behavior are qualified in the 2026-11-09 build/test status report. |
 | Staff website | First-slice demo working | The owner reports both reviewer accounts signed in after the password reset and saw their expected office-specific sample records. The production build was also reported successful. |
 | Android student app | First-slice demo working | The owner previously reported physical-phone sign-in and sample-record viewing. The session cookie is held in memory; after a full app process restart, the student signs in again. Restart/expiry behavior has not been separately tested on the device. |

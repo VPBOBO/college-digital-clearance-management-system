@@ -12,6 +12,7 @@ import {
   requireRole,
   setSessionCookie
 } from './auth.js';
+import { createAdminRouter } from './admin-routes.js';
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -45,7 +46,7 @@ export function createApp(pool) {
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
     }
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();
@@ -78,22 +79,26 @@ export function createApp(pool) {
     res.json({ user: { id: req.user.id, username: req.user.username, displayName: req.user.display_name, roles } });
   }));
 
+  app.use('/api/admin', createAdminRouter(pool));
+
   app.get('/api/staff/review-items/:recordId', requireAuthentication, requireRole(pool, 'Administrative Office Personnel'), asyncRoute(async (req, res) => {
     const recordId = asSafeInteger(req.params.recordId);
     if (!recordId) throw new AppError(400, 'INVALID_RECORD_ID', 'Record identifier must be a positive integer.');
     const result = await pool.query(
       `SELECT crr.id AS record_id, crr.status, cr.id AS request_id,
-              sp.student_number, sp.full_name AS student_name, p.name AS program_name,
-              rd.code AS requirement_code, rd.name AS requirement_name, o.name AS office_name,
-              tr.is_mandatory, tr.remark_required_on_reject, crr.created_at
+              sp.student_number, sp.full_name AS student_name,
+              cr.student_program_name_snapshot AS program_name,
+              crr.requirement_code_snapshot AS requirement_code,
+              crr.requirement_name_snapshot AS requirement_name,
+              crr.requirement_instructions_snapshot AS requirement_instructions,
+              crr.office_name_snapshot AS office_name,
+              crr.is_mandatory_snapshot AS is_mandatory,
+              crr.remark_required_on_reject_snapshot AS remark_required_on_reject,
+              crr.created_at
          FROM clearance_requirement_records crr
          JOIN clearance_requests cr ON cr.id = crr.clearance_request_id
          JOIN student_profiles sp ON sp.id = cr.student_profile_id AND sp.is_active = TRUE
          JOIN user_accounts student_account ON student_account.id = sp.user_id AND student_account.is_active = TRUE
-         JOIN programs p ON p.id = sp.program_id AND p.is_active = TRUE
-         JOIN template_requirements tr ON tr.id = crr.template_requirement_id AND tr.is_active = TRUE
-         JOIN requirement_definitions rd ON rd.id = tr.requirement_definition_id AND rd.is_active = TRUE
-         JOIN offices o ON o.id = crr.office_id AND o.is_active = TRUE
         WHERE crr.id = $1
           AND EXISTS (SELECT 1 FROM office_staff_assignments osa
                        WHERE osa.user_id = $2 AND osa.office_id = crr.office_id AND osa.is_active = TRUE)
@@ -118,28 +123,24 @@ export function createApp(pool) {
               cr.id AS request_id,
               sp.student_number,
               sp.full_name AS student_name,
-              p.name AS program_name,
-              rd.code AS requirement_code,
-              rd.name AS requirement_name,
-              o.name AS office_name,
-              tr.is_mandatory,
-              tr.remark_required_on_reject,
+              cr.student_program_name_snapshot AS program_name,
+              crr.requirement_code_snapshot AS requirement_code,
+              crr.requirement_name_snapshot AS requirement_name,
+              crr.requirement_instructions_snapshot AS requirement_instructions,
+              crr.office_name_snapshot AS office_name,
+              crr.is_mandatory_snapshot AS is_mandatory,
+              crr.remark_required_on_reject_snapshot AS remark_required_on_reject,
               crr.created_at
          FROM clearance_requirement_records crr
          JOIN clearance_requests cr ON cr.id = crr.clearance_request_id
          JOIN student_profiles sp ON sp.id = cr.student_profile_id AND sp.is_active = TRUE
          JOIN user_accounts student_account ON student_account.id = sp.user_id AND student_account.is_active = TRUE
-         JOIN programs p ON p.id = sp.program_id AND p.is_active = TRUE
-         JOIN template_requirements tr ON tr.id = crr.template_requirement_id AND tr.is_active = TRUE
-         JOIN requirement_definitions rd ON rd.id = tr.requirement_definition_id AND rd.is_active = TRUE
-         JOIN offices o ON o.id = crr.office_id AND o.is_active = TRUE
         WHERE EXISTS (
           SELECT 1 FROM office_staff_assignments osa
            WHERE osa.user_id = $1 AND osa.office_id = crr.office_id AND osa.is_active = TRUE
-             AND EXISTS (SELECT 1 FROM offices active_office WHERE active_office.id = osa.office_id AND active_office.is_active = TRUE)
         )
           AND ($2 = 'All' OR crr.status = $2)
-        ORDER BY CASE crr.status WHEN 'Pending' THEN 0 ELSE 1 END, sp.student_number, rd.code`,
+        ORDER BY CASE crr.status WHEN 'Pending' THEN 0 ELSE 1 END, sp.student_number, crr.requirement_code_snapshot`,
       [req.user.id, status]
     );
     res.json({ items: result.rows, filter: status });
@@ -155,10 +156,8 @@ export function createApp(pool) {
       await client.query('BEGIN');
       const result = await client.query(
         `SELECT crr.id, crr.status, crr.office_id,
-                tr.remark_required_on_reject
+                crr.remark_required_on_reject_snapshot AS remark_required_on_reject
            FROM clearance_requirement_records crr
-           JOIN template_requirements tr ON tr.id = crr.template_requirement_id AND tr.is_active = TRUE
-           JOIN requirement_definitions rd ON rd.id = tr.requirement_definition_id AND rd.is_active = TRUE
           WHERE crr.id = $1
           FOR UPDATE OF crr`,
         [recordId]
@@ -211,20 +210,18 @@ export function createApp(pool) {
   app.get('/api/student/clearance-requests', requireAuthentication, requireRole(pool, 'Student'), asyncRoute(async (req, res) => {
     const result = await pool.query(
       `SELECT cr.id AS request_id,
-              ap.label AS academic_period,
+              cr.academic_period_label_snapshot AS academic_period,
               cr.created_at,
               crr.id AS record_id,
               crr.status,
-              rd.code AS requirement_code,
-              rd.name AS requirement_name,
-              tr.is_mandatory,
+              crr.requirement_code_snapshot AS requirement_code,
+              crr.requirement_name_snapshot AS requirement_name,
+              crr.requirement_instructions_snapshot AS requirement_instructions,
+              crr.is_mandatory_snapshot AS is_mandatory,
               phe.remark
          FROM clearance_requests cr
          JOIN student_profiles sp ON sp.id = cr.student_profile_id
-         JOIN academic_periods ap ON ap.id = cr.academic_period_id
          JOIN clearance_requirement_records crr ON crr.clearance_request_id = cr.id
-         JOIN template_requirements tr ON tr.id = crr.template_requirement_id
-         JOIN requirement_definitions rd ON rd.id = tr.requirement_definition_id
          LEFT JOIN LATERAL (
            SELECT remark FROM processing_history_events
             WHERE requirement_record_id = crr.id
@@ -243,20 +240,18 @@ export function createApp(pool) {
     if (!requestId) throw new AppError(404, 'CLEARANCE_NOT_FOUND', 'Clearance request was not found.');
     const result = await pool.query(
       `SELECT cr.id AS request_id,
-              ap.label AS academic_period,
+              cr.academic_period_label_snapshot AS academic_period,
               cr.created_at,
               crr.id AS record_id,
               crr.status,
-              rd.code AS requirement_code,
-              rd.name AS requirement_name,
-              tr.is_mandatory,
+              crr.requirement_code_snapshot AS requirement_code,
+              crr.requirement_name_snapshot AS requirement_name,
+              crr.requirement_instructions_snapshot AS requirement_instructions,
+              crr.is_mandatory_snapshot AS is_mandatory,
               phe.remark
          FROM clearance_requests cr
          JOIN student_profiles sp ON sp.id = cr.student_profile_id
-         JOIN academic_periods ap ON ap.id = cr.academic_period_id
          JOIN clearance_requirement_records crr ON crr.clearance_request_id = cr.id
-         JOIN template_requirements tr ON tr.id = crr.template_requirement_id
-         JOIN requirement_definitions rd ON rd.id = tr.requirement_definition_id
          LEFT JOIN LATERAL (
            SELECT remark FROM processing_history_events
             WHERE requirement_record_id = crr.id
@@ -293,6 +288,7 @@ function groupStudentRows(rows) {
       recordId: row.record_id,
       requirementCode: row.requirement_code,
       requirementName: row.requirement_name,
+      instructions: row.requirement_instructions ?? null,
       status: row.status,
       isMandatory: row.is_mandatory,
       remark: row.remark
