@@ -13,6 +13,7 @@ import {
   setSessionCookie
 } from './auth.js';
 import { createAdminRouter } from './admin-routes.js';
+import { createInstructorRouter } from './instructor-routes.js';
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -80,6 +81,7 @@ export function createApp(pool) {
   }));
 
   app.use('/api/admin', createAdminRouter(pool));
+  app.use('/api/instructor', createInstructorRouter(pool));
 
   app.get('/api/staff/review-items/:recordId', requireAuthentication, requireRole(pool, 'Administrative Office Personnel'), asyncRoute(async (req, res) => {
     const recordId = asSafeInteger(req.params.recordId);
@@ -207,28 +209,63 @@ export function createApp(pool) {
     }
   }));
 
+  const STUDENT_CLEARANCE_ITEMS_SQL = `
+    SELECT cr.id AS request_id,
+           cr.academic_period_label_snapshot AS academic_period,
+           cr.created_at,
+           item.source_order,
+           item.responsibility_type,
+           item.responsible_party,
+           item.record_id,
+           item.status,
+           item.requirement_code,
+           item.requirement_name,
+           item.requirement_instructions,
+           item.is_mandatory,
+           item.remark
+      FROM clearance_requests cr
+      JOIN student_profiles sp ON sp.id = cr.student_profile_id
+      JOIN LATERAL (
+        SELECT 0 AS source_order,
+               'OFFICE'::text AS responsibility_type,
+               crr.office_name_snapshot AS responsible_party,
+               crr.id AS record_id,
+               crr.status,
+               crr.requirement_code_snapshot AS requirement_code,
+               crr.requirement_name_snapshot AS requirement_name,
+               crr.requirement_instructions_snapshot AS requirement_instructions,
+               crr.is_mandatory_snapshot AS is_mandatory,
+               (SELECT phe.remark
+                  FROM processing_history_events phe
+                 WHERE phe.requirement_record_id = crr.id
+                 ORDER BY phe.created_at DESC, phe.id DESC
+                 LIMIT 1) AS remark
+          FROM clearance_requirement_records crr
+         WHERE crr.clearance_request_id = cr.id
+        UNION ALL
+        SELECT 1 AS source_order,
+               'INSTRUCTOR'::text AS responsibility_type,
+               icr.instructor_name_snapshot AS responsible_party,
+               icr.id AS record_id,
+               icr.status,
+               icr.assignment_code_snapshot AS requirement_code,
+               icr.assignment_label_snapshot AS requirement_name,
+               icr.instructions_snapshot AS requirement_instructions,
+               icr.is_mandatory_snapshot AS is_mandatory,
+               (SELECT iphe.remark
+                  FROM instructor_processing_history_events iphe
+                 WHERE iphe.instructor_record_id = icr.id
+                 ORDER BY iphe.created_at DESC, iphe.id DESC
+                 LIMIT 1) AS remark
+          FROM instructor_clearance_records icr
+         WHERE icr.clearance_request_id = cr.id
+      ) item ON TRUE`;
+
   app.get('/api/student/clearance-requests', requireAuthentication, requireRole(pool, 'Student'), asyncRoute(async (req, res) => {
     const result = await pool.query(
-      `SELECT cr.id AS request_id,
-              cr.academic_period_label_snapshot AS academic_period,
-              cr.created_at,
-              crr.id AS record_id,
-              crr.status,
-              crr.requirement_code_snapshot AS requirement_code,
-              crr.requirement_name_snapshot AS requirement_name,
-              crr.requirement_instructions_snapshot AS requirement_instructions,
-              crr.is_mandatory_snapshot AS is_mandatory,
-              phe.remark
-         FROM clearance_requests cr
-         JOIN student_profiles sp ON sp.id = cr.student_profile_id
-         JOIN clearance_requirement_records crr ON crr.clearance_request_id = cr.id
-         LEFT JOIN LATERAL (
-           SELECT remark FROM processing_history_events
-            WHERE requirement_record_id = crr.id
-            ORDER BY created_at DESC, id DESC LIMIT 1
-         ) phe ON TRUE
+      `${STUDENT_CLEARANCE_ITEMS_SQL}
         WHERE sp.user_id = $1
-        ORDER BY cr.id, crr.id`,
+        ORDER BY cr.id, item.source_order, item.record_id`,
       [req.user.id]
     );
     const requests = groupStudentRows(result.rows);
@@ -239,26 +276,9 @@ export function createApp(pool) {
     const requestId = asSafeInteger(req.params.requestId);
     if (!requestId) throw new AppError(404, 'CLEARANCE_NOT_FOUND', 'Clearance request was not found.');
     const result = await pool.query(
-      `SELECT cr.id AS request_id,
-              cr.academic_period_label_snapshot AS academic_period,
-              cr.created_at,
-              crr.id AS record_id,
-              crr.status,
-              crr.requirement_code_snapshot AS requirement_code,
-              crr.requirement_name_snapshot AS requirement_name,
-              crr.requirement_instructions_snapshot AS requirement_instructions,
-              crr.is_mandatory_snapshot AS is_mandatory,
-              phe.remark
-         FROM clearance_requests cr
-         JOIN student_profiles sp ON sp.id = cr.student_profile_id
-         JOIN clearance_requirement_records crr ON crr.clearance_request_id = cr.id
-         LEFT JOIN LATERAL (
-           SELECT remark FROM processing_history_events
-            WHERE requirement_record_id = crr.id
-            ORDER BY created_at DESC, id DESC LIMIT 1
-         ) phe ON TRUE
+      `${STUDENT_CLEARANCE_ITEMS_SQL}
         WHERE cr.id = $1 AND sp.user_id = $2
-        ORDER BY crr.id`,
+        ORDER BY item.source_order, item.record_id`,
       [requestId, req.user.id]
     );
     if (result.rowCount === 0) {
@@ -286,6 +306,8 @@ function groupStudentRows(rows) {
     }
     grouped.get(row.request_id).requirements.push({
       recordId: row.record_id,
+      responsibilityType: row.responsibility_type,
+      responsibleParty: row.responsible_party,
       requirementCode: row.requirement_code,
       requirementName: row.requirement_name,
       instructions: row.requirement_instructions ?? null,

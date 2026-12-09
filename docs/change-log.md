@@ -21,6 +21,17 @@ Rules: IDs are never reused. When a requirement is removed, its row is deleted f
 
 ## Entries
 
+### CHG-008 · 2026-12-09 · Implement P4 Instructor Processing and record P3/P4 verification
+- Changed information: Implemented the P4 Instructor Processing increment (schema, API, admin assignment configuration, combined student completion, seed fixtures, web portal, CI, and integration tests) while preserving all TD-R09 office snapshot invariants.
+- Previous value: Instructor clearance processing was not implemented; only office-based clearance records were assigned, reviewed, and included in student completion.
+- New value: Added parallel instructor persistence (`instructor_student_assignments`, `instructor_clearance_records` with assignment-time snapshots, and append-only `instructor_processing_history_events` with immutability triggers); distinct `/api/instructor/*` review and decision endpoints scoped to `Instructor / Faculty Member` and the assigned instructor; `/api/admin/instructor-assignments` audited CRUD; unified student completion across office and instructor items; fictional demo accounts `instructor-a` and `instructor-b` in `seed.js`; React/Vite `InstructorDashboard` and Admin `AdminInstructorAssignmentsCard`; and CI execution of `npm run test:instructor`. Local verification on 2026-12-09 passed 122/122 backend tests (37 unit, 2 fresh/legacy TD-R09, 40 broken/matrix TD-R09, 37 core integration, 2 P3 admin, 4 P4 instructor) plus a clean Vite production build.
+- Reason: Satisfy MVP P4 instructor review and decision requirements (`IR-001`, `IR-002`, `IR-004`, `TS-07`, `TS-08`, `TS-11`, `AUTH-07`) without mutating `clearance_requirement_records` or introducing unapproved SIS/subject/enrollment tables.
+- Source: MVP Specification v0.3; P4 instructor processing branch `feat/p4-instructor-processing`, 2026-12-09.
+- Affected components: `backend/src/schema.sql`, `backend/src/instructor-routes.js`, `backend/src/assignment-service.js`, `backend/src/admin-service.js`, `backend/src/admin-routes.js`, `backend/src/app.js`, `backend/src/seed.js`, `backend/package.json`, `backend/test/instructor-p4.test.js`, `web/src/InstructorDashboard.jsx`, `web/src/AdminInstructorAssignmentsCard.jsx`, `web/src/AdminDashboard.jsx`, `web/src/App.jsx`, `.github/workflows/ci.yml`, and progress documentation.
+- Implementation consequences: Instructor responsibility uses the lightweight admin-configured `instructor_student_assignments` demo boundary; formal institutional subject/enrollment/section ownership (`IR-003`) and retroactive reopen/revoke workflows remain out of scope. Local `_dev` reseeding is required to provision `instructor-a` and `instructor-b` for manual browser testing.
+- Documents updated: `docs/development-progress.md`; `docs/change-log.md`.
+- Checklist updated: not applicable; Requirements Baseline 0.1 and owner-approved MVP Specification v0.3 remain unchanged.
+
 ### CHG-006 · 2026-11-09 · Implement TD-R09 assignment-time snapshots
 - Changed information: Implementation of TD-R09 assignment-time snapshots across the database schema, schema runner, assignment service, API read/decision queries, and automated test suites.
 - Previous value: The schema did not contain the TD-R09 snapshot fields, legacy backfill, or snapshot-based historical reads; assignment records relied on mutable configuration joins.

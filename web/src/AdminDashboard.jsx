@@ -3,6 +3,7 @@ import { api } from './api.js';
 import AdminUsersTab from './AdminUsersTab.jsx';
 import AdminCatalogsTab from './AdminCatalogsTab.jsx';
 import AdminTemplatesTab from './AdminTemplatesTab.jsx';
+import AdminInstructorAssignmentsCard from './AdminInstructorAssignmentsCard.jsx';
 
 export default function AdminDashboard({ user, Header }) {
   const [tab, setTab] = useState('users');
@@ -14,7 +15,7 @@ export default function AdminDashboard({ user, Header }) {
     roles: [], users: [], departments: [], academicYears: [], terms: [],
     academicPeriods: [], studentClassifications: [], programs: [], offices: [],
     staffAssignments: [], studentProfiles: [], requirementDefinitions: [],
-    clearanceTemplates: [], templateRequirements: [], clearanceRequests: [], auditEvents: []
+    clearanceTemplates: [], templateRequirements: [], instructorAssignments: [], clearanceRequests: [], auditEvents: []
   });
 
   const [trFilterTemplate, setTrFilterTemplate] = useState('');
@@ -34,7 +35,7 @@ export default function AdminDashboard({ user, Header }) {
 
       const [
         rolesR, usersR, deptsR, ayR, termsR, periodsR, classR, progR, offR,
-        staffR, spR, rdR, ctR, trR, reqsR, auditR
+        staffR, spR, rdR, ctR, trR, instR, reqsR, auditR
       ] = await Promise.all([
         api('/api/admin/roles'),
         api('/api/admin/users'),
@@ -50,6 +51,7 @@ export default function AdminDashboard({ user, Header }) {
         api('/api/admin/requirement-definitions'),
         api('/api/admin/clearance-templates'),
         api(`/api/admin/template-requirements${trf ? `?templateId=${encodeURIComponent(trf)}` : ''}`),
+        api('/api/admin/instructor-assignments'),
         api('/api/admin/clearance-requests'),
         api(`/api/admin/audit-events?${qs.toString()}`)
       ]);
@@ -69,6 +71,7 @@ export default function AdminDashboard({ user, Header }) {
         requirementDefinitions: rdR.requirementDefinitions ?? [],
         clearanceTemplates: ctR.clearanceTemplates ?? [],
         templateRequirements: trR.templateRequirements ?? [],
+        instructorAssignments: instR.instructorAssignments ?? [],
         clearanceRequests: reqsR.clearanceRequests ?? [],
         auditEvents: auditR.auditEvents ?? []
       });
@@ -156,6 +159,8 @@ export default function AdminDashboard({ user, Header }) {
 
         {tab === 'assignments' && (
           <div className="admin-stack">
+            <AdminInstructorAssignmentsCard data={data} onChanged={onChanged} onError={setError} />
+
             <section className="admin-card">
               <div className="admin-card-head">
                 <h3>Assign Clearance Template to Student</h3>

@@ -13,6 +13,7 @@ import {
   listRoles,
   listUsers,
   officesService,
+  instructorAssignmentsService,
   officeStaffAssignmentsService,
   programsService,
   requirementDefinitionsService,
@@ -93,6 +94,7 @@ export function createAdminRouter(pool) {
   mountCrud(router, '/programs', programsService, 'programs', 'program');
   mountCrud(router, '/offices', officesService, 'offices', 'office');
   mountCrud(router, '/office-staff-assignments', officeStaffAssignmentsService, 'assignments', 'assignment');
+  mountCrud(router, '/instructor-assignments', instructorAssignmentsService, 'instructorAssignments', 'instructorAssignment');
   mountCrud(router, '/student-profiles', studentProfilesService, 'studentProfiles', 'studentProfile');
   mountCrud(router, '/requirement-definitions', requirementDefinitionsService, 'requirementDefinitions', 'requirementDefinition');
   mountCrud(router, '/clearance-templates', clearanceTemplatesService, 'clearanceTemplates', 'clearanceTemplate');
