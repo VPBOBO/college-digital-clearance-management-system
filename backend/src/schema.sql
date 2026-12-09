@@ -170,6 +170,61 @@ CREATE TABLE IF NOT EXISTS processing_history_events (
 );
 CREATE INDEX IF NOT EXISTS idx_processing_history_record_created ON processing_history_events(requirement_record_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS instructor_student_assignments (
+  id BIGSERIAL PRIMARY KEY,
+  instructor_user_id BIGINT NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
+  student_profile_id BIGINT NOT NULL REFERENCES student_profiles(id) ON DELETE RESTRICT,
+  academic_period_id BIGINT NOT NULL REFERENCES academic_periods(id) ON DELETE RESTRICT,
+  assignment_code TEXT NOT NULL,
+  assignment_label TEXT NOT NULL,
+  instructions TEXT,
+  is_mandatory BOOLEAN NOT NULL DEFAULT TRUE,
+  remark_required_on_reject TEXT NOT NULL DEFAULT 'UNSPECIFIED'
+    CHECK (remark_required_on_reject IN ('UNSPECIFIED', 'OPTIONAL', 'REQUIRED')),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (instructor_user_id, student_profile_id, academic_period_id, assignment_code)
+);
+CREATE INDEX IF NOT EXISTS idx_instructor_assignments_student_period
+  ON instructor_student_assignments(student_profile_id, academic_period_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_instructor_assignments_instructor
+  ON instructor_student_assignments(instructor_user_id, is_active);
+
+CREATE TABLE IF NOT EXISTS instructor_clearance_records (
+  id BIGSERIAL PRIMARY KEY,
+  clearance_request_id BIGINT NOT NULL REFERENCES clearance_requests(id) ON DELETE RESTRICT,
+  instructor_assignment_id BIGINT NOT NULL REFERENCES instructor_student_assignments(id) ON DELETE RESTRICT,
+  instructor_user_id BIGINT NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  assignment_code_snapshot TEXT NOT NULL,
+  assignment_label_snapshot TEXT NOT NULL,
+  instructions_snapshot TEXT,
+  instructor_name_snapshot TEXT NOT NULL,
+  is_mandatory_snapshot BOOLEAN NOT NULL,
+  remark_required_on_reject_snapshot TEXT NOT NULL
+    CHECK (remark_required_on_reject_snapshot IN ('UNSPECIFIED', 'OPTIONAL', 'REQUIRED')),
+  UNIQUE (clearance_request_id, instructor_assignment_id)
+);
+CREATE INDEX IF NOT EXISTS idx_instructor_records_instructor_status
+  ON instructor_clearance_records(instructor_user_id, status);
+CREATE INDEX IF NOT EXISTS idx_instructor_records_request
+  ON instructor_clearance_records(clearance_request_id);
+
+CREATE TABLE IF NOT EXISTS instructor_processing_history_events (
+  id BIGSERIAL PRIMARY KEY,
+  instructor_record_id BIGINT NOT NULL REFERENCES instructor_clearance_records(id) ON DELETE RESTRICT,
+  actor_user_id BIGINT NOT NULL REFERENCES user_accounts(id),
+  previous_status TEXT NOT NULL CHECK (previous_status IN ('Pending', 'Approved', 'Rejected')),
+  new_status TEXT NOT NULL CHECK (new_status IN ('Approved', 'Rejected')),
+  remark TEXT CONSTRAINT instructor_processing_history_events_remark_length_check
+    CHECK (remark IS NULL OR char_length(remark) <= 1000),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_instructor_history_record_created
+  ON instructor_processing_history_events(instructor_record_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS admin_audit_events (
   id BIGSERIAL PRIMARY KEY,
   actor_user_id BIGINT NOT NULL REFERENCES user_accounts(id) ON DELETE RESTRICT,
@@ -260,6 +315,23 @@ DROP TRIGGER IF EXISTS admin_audit_events_no_truncate ON admin_audit_events;
 CREATE TRIGGER admin_audit_events_no_truncate
 BEFORE TRUNCATE ON admin_audit_events
 FOR EACH STATEMENT EXECUTE FUNCTION reject_admin_audit_mutation();
+
+CREATE OR REPLACE FUNCTION reject_instructor_processing_history_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'instructor processing history events are append-only'
+    USING ERRCODE = '55000';
+END;
+$$;
+DROP TRIGGER IF EXISTS instructor_processing_history_events_immutable ON instructor_processing_history_events;
+CREATE TRIGGER instructor_processing_history_events_immutable
+BEFORE UPDATE OR DELETE ON instructor_processing_history_events
+FOR EACH ROW EXECUTE FUNCTION reject_instructor_processing_history_mutation();
+
+DROP TRIGGER IF EXISTS instructor_processing_history_events_no_truncate ON instructor_processing_history_events;
+CREATE TRIGGER instructor_processing_history_events_no_truncate
+BEFORE TRUNCATE ON instructor_processing_history_events
+FOR EACH STATEMENT EXECUTE FUNCTION reject_instructor_processing_history_mutation();
 
 ALTER TABLE clearance_requests
   ADD COLUMN IF NOT EXISTS template_code_snapshot TEXT,

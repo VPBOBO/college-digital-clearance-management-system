@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
 import AdminDashboard from './AdminDashboard.jsx';
+import InstructorDashboard from './InstructorDashboard.jsx';
 
 function Login({ onLogin }) {
   const [username, setUsername] = useState('admin');
@@ -23,7 +24,7 @@ function Login({ onLogin }) {
       <div className="brand-mark">C</div>
       <p className="eyebrow">SAMPLE COLLEGE · DEMONSTRATION</p>
       <h1>CDCMS Clearance Portal</h1>
-      <p className="muted">Sign in as a system administrator, office reviewer, or student.</p>
+      <p className="muted">Sign in as a system administrator, office reviewer, instructor, or student.</p>
       <form onSubmit={submit} className="form-stack">
         <label>Username<input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} required /></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
@@ -128,7 +129,7 @@ function StudentDashboard({ user }) {
         <div className="request-heading"><div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div><span className={`status ${request.completion.isComplete?'approved':'pending'}`}>{request.completion.displayLabel}</span></div>
         <div className="progress-line"><span style={{width:`${request.completion.mandatoryTotal ? request.completion.mandatoryApproved/request.completion.mandatoryTotal*100 : 0}%`}} /></div>
         <p className="muted small-text">{request.completion.mandatoryApproved} of {request.completion.mandatoryTotal} mandatory requirements approved</p>
-        {request.requirements.map(item=><div className="student-item" key={item.recordId}><div><b>{item.requirementName}</b><small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}</small>{item.instructions && <small className="instructions-note">{item.instructions}</small>}{item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}</div><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></div>)}
+        {request.requirements.map(item=><div className="student-item" key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`}><div><b>{item.requirementName}</b><small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}{item.responsibleParty?` · ${item.responsibilityType==='INSTRUCTOR'?'Instructor':'Office'}: ${item.responsibleParty}`:''}</small>{item.instructions && <small className="instructions-note">{item.instructions}</small>}{item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}</div><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></div>)}
       </article>)}</section>
     </main>
   </>;
@@ -148,6 +149,7 @@ export default function App() {
   if(!user) return <><Login onLogin={loadUser}/>{loadError&&<div className="floating-error">{loadError}</div>}</>;
   if(user.roles.includes('System Administrator')) return <AdminDashboard user={user} Header={Header} />;
   if(user.roles.includes('Administrative Office Personnel')) return <StaffDashboard user={user}/>;
+  if(user.roles.includes('Instructor / Faculty Member')) return <InstructorDashboard user={user} Header={Header}/>;
   if(user.roles.includes('Student')) return <StudentDashboard user={user}/>;
   return <><Header user={user} onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}}/><main className="page-wrap"><div className="notice">No workspace is assigned for your current role. Contact your system administrator.</div></main></>;
 }

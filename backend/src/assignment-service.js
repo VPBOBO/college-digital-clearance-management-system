@@ -1,8 +1,8 @@
 import { AppError } from './errors.js';
 
 /**
- * Assign one student's applicable requirements from a template using an existing
- * transaction client (caller owns BEGIN / COMMIT / ROLLBACK).
+ * Assign one student's applicable office and instructor requirements from a template
+ * using an existing transaction client (caller owns BEGIN / COMMIT / ROLLBACK).
  */
 export async function assignClearanceForStudentWithClient(client, { studentProfileId, templateId }) {
   const contextResult = await client.query(
@@ -106,7 +106,31 @@ export async function assignClearanceForStudentWithClient(client, { studentProfi
     return row.tr_is_active === true && row.rd_is_active === true && row.office_is_active === true;
   });
 
-  const mandatoryCount = applicableRequirements.filter((row) => row.is_mandatory).length;
+  const instructorResult = await client.query(
+    `SELECT isa.id AS instructor_assignment_id,
+            isa.instructor_user_id,
+            ua.display_name AS instructor_name,
+            isa.assignment_code,
+            isa.assignment_label,
+            isa.instructions,
+            isa.is_mandatory,
+            isa.remark_required_on_reject
+       FROM instructor_student_assignments isa
+       JOIN user_accounts ua ON ua.id = isa.instructor_user_id AND ua.is_active = TRUE
+       JOIN user_role_assignments ura ON ura.user_id = ua.id AND ura.is_active = TRUE
+       JOIN role_catalog rc ON rc.id = ura.role_id AND rc.name = 'Instructor / Faculty Member'
+      WHERE isa.student_profile_id = $1
+        AND isa.academic_period_id = $2
+        AND isa.is_active = TRUE
+      ORDER BY isa.id`,
+    [studentProfileId, firstRow.academic_period_id]
+  );
+  const applicableInstructorAssignments = instructorResult.rows;
+
+  const mandatoryCount =
+    applicableRequirements.filter((row) => row.is_mandatory).length +
+    applicableInstructorAssignments.filter((row) => row.is_mandatory).length;
+
   if (mandatoryCount === 0) {
     throw new AppError(422, 'NO_MANDATORY_REQUIREMENTS', 'The applicable template has no mandatory requirements.');
   }
@@ -148,14 +172,20 @@ export async function assignClearanceForStudentWithClient(client, { studentProfi
     if (!requestId) {
       throw new Error('Conflicting clearance request was not visible after uniqueness check.');
     }
-    const existingCount = await client.query(
-      'SELECT COUNT(*)::int AS count FROM clearance_requirement_records WHERE clearance_request_id = $1',
+    const existingCounts = await client.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM clearance_requirement_records WHERE clearance_request_id = $1) AS office_count,
+         (SELECT COUNT(*)::int FROM instructor_clearance_records WHERE clearance_request_id = $1) AS instructor_count`,
       [requestId]
     );
+    const officeCount = existingCounts.rows[0].office_count;
+    const instructorCount = existingCounts.rows[0].instructor_count;
     return {
       requestId,
       created: false,
-      assignedRequirementCount: existingCount.rows[0].count
+      assignedRequirementCount: officeCount + instructorCount,
+      assignedOfficeRequirementCount: officeCount,
+      assignedInstructorRequirementCount: instructorCount
     };
   }
 
@@ -189,10 +219,34 @@ export async function assignClearanceForStudentWithClient(client, { studentProfi
     );
   }
 
+  for (const inst of applicableInstructorAssignments) {
+    await client.query(
+      `INSERT INTO instructor_clearance_records (
+         clearance_request_id, instructor_assignment_id, instructor_user_id, status,
+         assignment_code_snapshot, assignment_label_snapshot, instructions_snapshot,
+         instructor_name_snapshot, is_mandatory_snapshot, remark_required_on_reject_snapshot
+       )
+       VALUES ($1, $2, $3, 'Pending', $4, $5, $6, $7, $8, $9)`,
+      [
+        requestId,
+        inst.instructor_assignment_id,
+        inst.instructor_user_id,
+        inst.assignment_code,
+        inst.assignment_label,
+        inst.instructions ?? null,
+        inst.instructor_name,
+        inst.is_mandatory,
+        inst.remark_required_on_reject
+      ]
+    );
+  }
+
   return {
     requestId,
     created: true,
-    assignedRequirementCount: applicableRequirements.length
+    assignedRequirementCount: applicableRequirements.length + applicableInstructorAssignments.length,
+    assignedOfficeRequirementCount: applicableRequirements.length,
+    assignedInstructorRequirementCount: applicableInstructorAssignments.length
   };
 }
 

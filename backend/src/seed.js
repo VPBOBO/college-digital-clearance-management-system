@@ -146,6 +146,32 @@ async function ensureTemplateRequirement(templateId, requirementId, mandatory, r
   }
 }
 
+async function ensureInstructorAssignment({
+  instructorUserId, studentProfileId, academicPeriodId,
+  code, label, instructions, mandatory, remarkFlag
+}) {
+  await pool.query(
+    `INSERT INTO instructor_student_assignments
+       (instructor_user_id, student_profile_id, academic_period_id,
+        assignment_code, assignment_label, instructions,
+        is_mandatory, remark_required_on_reject, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE)
+     ON CONFLICT (instructor_user_id, student_profile_id, academic_period_id, assignment_code) DO NOTHING`,
+    [instructorUserId, studentProfileId, academicPeriodId, code, label, instructions, mandatory, remarkFlag]
+  );
+  const row = (await pool.query(
+    `SELECT assignment_label, is_mandatory, remark_required_on_reject, is_active
+       FROM instructor_student_assignments
+      WHERE instructor_user_id = $1 AND student_profile_id = $2
+        AND academic_period_id = $3 AND assignment_code = $4`,
+    [instructorUserId, studentProfileId, academicPeriodId, code]
+  )).rows[0];
+  if (!row || row.assignment_label !== label || row.is_mandatory !== mandatory ||
+      row.remark_required_on_reject !== remarkFlag || !row.is_active) {
+    throw new Error(`Existing instructor assignment ${code} differs from expected demo fixture. Seed did not alter it.`);
+  }
+}
+
 async function main() {
   const { databaseName } = assertLocalDatabaseTarget(process.env.DATABASE_URL, {
     requiredSuffix: '_dev',
@@ -172,6 +198,8 @@ async function main() {
   const adminId = await ensureAccount('admin', 'Sample System Administrator');
   const reviewerAId = await ensureAccount('reviewer-a', 'Sample Office Reviewer A');
   const reviewerBId = await ensureAccount('reviewer-b', 'Sample Office Reviewer B');
+  const instructorAId = await ensureAccount('instructor-a', 'Sample Instructor A');
+  const instructorBId = await ensureAccount('instructor-b', 'Sample Instructor B');
   const studentAId = await ensureAccount('student-a', 'Sample Student A');
   const studentBId = await ensureAccount('student-b', 'Sample Student B');
 
@@ -179,6 +207,8 @@ async function main() {
   await ensureRole(adminId, 'System Administrator');
   await ensureRole(reviewerAId, 'Administrative Office Personnel');
   await ensureRole(reviewerBId, 'Administrative Office Personnel');
+  await ensureRole(instructorAId, 'Instructor / Faculty Member');
+  await ensureRole(instructorBId, 'Instructor / Faculty Member');
   await ensureRole(studentAId, 'Student');
   await ensureRole(studentBId, 'Student');
   await ensureOfficeAssignment(reviewerAId, officeA);
@@ -194,6 +224,28 @@ async function main() {
   const templateId = await ensureTemplate(periodId);
   await ensureTemplateRequirement(templateId, requirementA, true, 'REQUIRED', programA);
   await ensureTemplateRequirement(templateId, requirementB, true, 'OPTIONAL', programB);
+
+  stage = 'ensure demo instructor assignments (IR-002 / IR-004)';
+  await ensureInstructorAssignment({
+    instructorUserId: instructorAId,
+    studentProfileId: studentA,
+    academicPeriodId: periodId,
+    code: 'INST-A',
+    label: 'Sample Instructor Clearance A',
+    instructions: 'Submit sample class project deliverables before approval.',
+    mandatory: true,
+    remarkFlag: 'REQUIRED'
+  });
+  await ensureInstructorAssignment({
+    instructorUserId: instructorBId,
+    studentProfileId: studentB,
+    academicPeriodId: periodId,
+    code: 'INST-B',
+    label: 'Sample Instructor Clearance B',
+    instructions: 'Return sample laboratory kit before approval.',
+    mandatory: true,
+    remarkFlag: 'OPTIONAL'
+  });
 
   stage = 'assign applicable clearance requirements through backend service';
   const assignedA = await assignClearanceForStudent(pool, { studentProfileId: studentA, templateId });

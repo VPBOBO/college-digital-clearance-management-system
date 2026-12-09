@@ -1,6 +1,6 @@
 # Project Progress
 
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-09
 
 This page is a quick view of the project. Latest authentication/session verification is recorded in [`implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-09.md); earlier build and test results are in [`implementation/BUILD_AND_TEST_STATUS_2026-11-08.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-08.md).
 
@@ -15,15 +15,15 @@ This page is a quick view of the project. Latest authentication/session verifica
 | Authentication/session verification | Partially verified | TD-R01 is owner-established. AUTH-04, AUTH-05 and AUTH-06 passed dedicated integration tests. Other checks and Android restart behavior are qualified in the 2026-11-09 build/test status report. |
 | Staff website | First-slice demo working | The owner reports both reviewer accounts signed in after the password reset and saw their expected office-specific sample records. The production build was also reported successful. |
 | Android student app | First-slice demo working | The owner previously reported physical-phone sign-in and sample-record viewing. The session cookie is held in memory; after a full app process restart, the student signs in again. Restart/expiry behavior has not been separately tested on the device. |
-| Admin screens | Not implemented | Sample data is configured through the backend seed, not through an admin interface. |
-| Instructor workflow | Not implemented | Full instructor clearance processing is still a future task. |
+| Admin screens | Implemented (P3); automated verification passed — 2/2 | Web Admin Portal (`/api/admin/*`) covers users, catalogs, templates, clearance assignment, instructor assignments, and immutable audit logs (`npm run test:admin`). |
+| Instructor workflow | Implemented (P4 demo boundary); automated verification passed — 4/4 | Scoped `/api/instructor/*` API, `InstructorDashboard`, parallel TD-R09-safe persistence, append-only history, and combined student completion (`npm run test:instructor`). Institutional subject/enrollment mapping (`IR-003`) remains open. |
 | Windows setup | Not verified | A teammate needs to complete the Windows setup guide and record the outcome. |
 | Node.js team version | Open | Node.js 26.13.0 is the owner's working version; the final team standard has not been selected. |
 | Repository | Public on GitHub | `main` is on the project owner's personal GitHub account. |
 | TD-020 publication review | Partially completed; still in progress | The machine-specific hardware details found in the initial history were removed and the initial commit was rewritten. Other repository, GitHub, and institutional-policy checks remain. See the publication review note. |
 | TD-R15 repository ownership | Current account selected in practice | The repository is currently under the owner's personal account. Long-term administrator succession/transfer arrangements are not yet recorded. |
 | TD-R17 school publication and licensing rules | Open | Check school rules. No license is included or implied. |
-| Full MVP | Not finished | Admin configuration and full instructor processing remain incomplete. Do not describe the project as a finished clearance system. |
+| Full MVP | In progress (122/122 backend tests + web build passing) | Core office, admin (P3), and demo instructor (P4) workflows are implemented and verified in automated tests. Institutional policies, SIS/enrollment instructor mapping (`IR-003`), Windows verification, and publication checks remain open. |
 
 ## What to work on next
 
