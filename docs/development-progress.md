@@ -18,7 +18,8 @@ Latest build, test, and MAC-001–MAC-011 verification report: [`implementation/
 | Windows setup (`SETUP-WINDOWS.md`) | In Progress | Guides updated for all 7 demo accounts; not yet verified on teammates' Windows machines (`MAC-001`). |
 | Institutional instructor enrollment mapping (`IR-003`) | Blocked | Blocked on official institutional/SIS enrollment data; P4 uses admin-configured instructor-to-student assignments as an explicit demo boundary. |
 | Final sign-off extension (`TS-12`, `TS-13`) | Blocked | Explicitly deferred outside v0.3 MVP scope pending `AW-I05` institutional confirmation and owner approval. |
-| `TD-020` publication review & `TD-R17` school rules | In Progress | `TS-18` scan on 2026-12-09 confirmed 0 tracked secrets/private paths and clean noreply Git history. Institutional publication, ownership succession (`TD-R15`), and licensing rules remain open; no license is included. |
+| `TD-020` publication review & `TD-R17` school rules | In Progress | `TS-18` scan on 2026-12-10 ([`reviews/PUBLICATION_REVIEW_2026-12-10.md`](reviews/PUBLICATION_REVIEW_2026-12-10.md)) confirmed 0 tracked secrets/private paths and clean noreply Git history. Institutional publication, ownership succession (`TD-R15`), and licensing rules remain open; no license is included. |
+| P7 Handover & demo documentation | Implemented | [`implementation/P7_DEMO_AND_HANDOVER_GUIDE.md`](implementation/P7_DEMO_AND_HANDOVER_GUIDE.md) and [`evidence/MANUAL_VERIFICATION_CHECKLISTS_MAC001_MAC008.md`](evidence/MANUAL_VERIFICATION_CHECKLISTS_MAC001_MAC008.md) prepared; teammate Windows/Android logs and live presentation remain. |
 
 ## Next Steps (Closing P6 & P7)
 

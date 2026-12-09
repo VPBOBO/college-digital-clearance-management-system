@@ -21,6 +21,17 @@ Rules: IDs are never reused. When a requirement is removed, its row is deleted f
 
 ## Entries
 
+### CHG-012 · 2026-12-10 · Add P7 handover/demo guide, manual verification templates, and 2026-12-10 TS-18 safety review
+- Changed information: Added `docs/implementation/P7_DEMO_AND_HANDOVER_GUIDE.md`, `docs/evidence/MANUAL_VERIFICATION_CHECKLISTS_MAC001_MAC008.md`, and `docs/reviews/PUBLICATION_REVIEW_2026-12-10.md`, and linked them from `docs/README.md` and `docs/development-progress.md`.
+- Previous value: P6 acceptance tests and the `2026-12-10` verification status report were merged, but no consolidated P7 live demonstration script, structured Windows/Android manual recording template, or post-P6 `TS-18` publication review existed.
+- New value: Team members now have a single P7 handover and 10-minute demonstration guide (covering architecture, API contract, 7 demo accounts, reset steps, defense talking points, and open boundaries), fill-in templates for recording `MAC-001` Windows setup and `MAC-008` Android device results, and an updated `2026-12-10` `TS-18` repository safety review.
+- Reason: Satisfy P7 handover and presentation documentation items while preserving honest boundaries on open institutional rules and pending teammate checks.
+- Source: P7 handover preparation on branch `docs/p7-handover-and-demo-script`, 2026-12-10.
+- Affected components: `docs/implementation/P7_DEMO_AND_HANDOVER_GUIDE.md`, `docs/evidence/MANUAL_VERIFICATION_CHECKLISTS_MAC001_MAC008.md`, `docs/reviews/PUBLICATION_REVIEW_2026-12-10.md`, `docs/README.md`, `docs/development-progress.md`, and `docs/change-log.md`.
+- Implementation consequences: Documentation-only update; backend (125 tests), web, and Android builds remain unchanged and verified in CI.
+- Documents updated: `docs/implementation/P7_DEMO_AND_HANDOVER_GUIDE.md`; `docs/evidence/MANUAL_VERIFICATION_CHECKLISTS_MAC001_MAC008.md`; `docs/reviews/PUBLICATION_REVIEW_2026-12-10.md`; `docs/README.md`; `docs/development-progress.md`; `docs/change-log.md`.
+- Checklist updated: not applicable; Requirements Baseline 0.1 and MVP Specification v0.3 remain unchanged.
+
 ### CHG-011 · 2026-12-10 · Add P6 end-to-end acceptance suite and MAC-001–MAC-011 verification report
 - Changed information: Added `backend/test/acceptance-p6.test.js` (`npm run test:acceptance`), wired it into GitHub Actions CI (raising automated backend coverage from 122 to 125 tests), and recorded the `2026-12-10` build, test, and `MAC-001`–`MAC-011` verification status report.
 - Previous value: Automated suites verified unit, TD-R09, core integration, P3 admin, and P4 instructor slices separately (122 tests total); no consolidated P6 end-to-end acceptance test or updated MAC-001–MAC-011 verification report existed after P3/P4 completion.
