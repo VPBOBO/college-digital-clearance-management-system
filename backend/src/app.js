@@ -12,6 +12,7 @@ import {
   requireRole,
   setSessionCookie
 } from './auth.js';
+import { createAdminRouter } from './admin-routes.js';
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -45,7 +46,7 @@ export function createApp(pool) {
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS');
     }
     if (req.method === 'OPTIONS') return res.status(204).end();
     next();
@@ -78,6 +79,8 @@ export function createApp(pool) {
     res.json({ user: { id: req.user.id, username: req.user.username, displayName: req.user.display_name, roles } });
   }));
 
+  app.use('/api/admin', createAdminRouter(pool));
+
   app.get('/api/staff/review-items/:recordId', requireAuthentication, requireRole(pool, 'Administrative Office Personnel'), asyncRoute(async (req, res) => {
     const recordId = asSafeInteger(req.params.recordId);
     if (!recordId) throw new AppError(400, 'INVALID_RECORD_ID', 'Record identifier must be a positive integer.');
@@ -87,6 +90,7 @@ export function createApp(pool) {
               cr.student_program_name_snapshot AS program_name,
               crr.requirement_code_snapshot AS requirement_code,
               crr.requirement_name_snapshot AS requirement_name,
+              crr.requirement_instructions_snapshot AS requirement_instructions,
               crr.office_name_snapshot AS office_name,
               crr.is_mandatory_snapshot AS is_mandatory,
               crr.remark_required_on_reject_snapshot AS remark_required_on_reject,
@@ -122,6 +126,7 @@ export function createApp(pool) {
               cr.student_program_name_snapshot AS program_name,
               crr.requirement_code_snapshot AS requirement_code,
               crr.requirement_name_snapshot AS requirement_name,
+              crr.requirement_instructions_snapshot AS requirement_instructions,
               crr.office_name_snapshot AS office_name,
               crr.is_mandatory_snapshot AS is_mandatory,
               crr.remark_required_on_reject_snapshot AS remark_required_on_reject,
@@ -211,6 +216,7 @@ export function createApp(pool) {
               crr.status,
               crr.requirement_code_snapshot AS requirement_code,
               crr.requirement_name_snapshot AS requirement_name,
+              crr.requirement_instructions_snapshot AS requirement_instructions,
               crr.is_mandatory_snapshot AS is_mandatory,
               phe.remark
          FROM clearance_requests cr
@@ -240,6 +246,7 @@ export function createApp(pool) {
               crr.status,
               crr.requirement_code_snapshot AS requirement_code,
               crr.requirement_name_snapshot AS requirement_name,
+              crr.requirement_instructions_snapshot AS requirement_instructions,
               crr.is_mandatory_snapshot AS is_mandatory,
               phe.remark
          FROM clearance_requests cr
@@ -281,6 +288,7 @@ function groupStudentRows(rows) {
       recordId: row.record_id,
       requirementCode: row.requirement_code,
       requirementName: row.requirement_name,
+      instructions: row.requirement_instructions ?? null,
       status: row.status,
       isMandatory: row.is_mandatory,
       remark: row.remark

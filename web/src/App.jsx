@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
+import AdminDashboard from './AdminDashboard.jsx';
 
 function Login({ onLogin }) {
-  const [username, setUsername] = useState('reviewer-a');
+  const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -21,8 +22,8 @@ function Login({ onLogin }) {
     <section className="login-card">
       <div className="brand-mark">C</div>
       <p className="eyebrow">SAMPLE COLLEGE · DEMONSTRATION</p>
-      <h1>Clearance Staff Portal</h1>
-      <p className="muted">Sign in as an office reviewer to view and process your assigned items.</p>
+      <h1>CDCMS Clearance Portal</h1>
+      <p className="muted">Sign in as a system administrator, office reviewer, or student.</p>
       <form onSubmit={submit} className="form-stack">
         <label>Username<input autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} required /></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required /></label>
@@ -34,9 +35,9 @@ function Login({ onLogin }) {
   </main>;
 }
 
-function Header({ user, onLogout }) {
+function Header({ user, onLogout, roleBadge = 'Portal' }) {
   return <header className="topbar">
-    <div className="brand"><span className="brand-mark small">C</span><div><b>CDCMS</b><small>Staff Portal</small></div></div>
+    <div className="brand"><span className="brand-mark small">C</span><div><b>CDCMS</b><small>{roleBadge}</small></div></div>
     <div className="user-area"><span>{user.displayName}</span><button className="quiet" onClick={onLogout}>Sign out</button></div>
   </header>;
 }
@@ -49,6 +50,7 @@ function ReviewItem({ item, onDecision, busy }) {
       <div><span className="code">{item.requirement_code}</span><h3>{item.requirement_name}</h3></div>
       <span className={`status ${item.status.toLowerCase()}`}>{item.status}</span>
     </div>
+    {item.requirement_instructions && <p className="instructions-note"><b>Instructions:</b> {item.requirement_instructions}</p>}
     <div className="item-meta">
       <span><small>Student</small><b>{item.student_name}</b><small>{item.student_number} · {item.program_name}</small></span>
       <span><small>Responsible office</small><b>{item.office_name}</b></span>
@@ -92,7 +94,7 @@ function StaffDashboard({ user }) {
 
   const pendingCount = useMemo(()=>items.filter(x=>x.status==='Pending').length,[items]);
   return <>
-    <Header user={user} onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}} />
+    <Header user={user} roleBadge="Staff Portal" onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}} />
     <main className="page-wrap">
       <div className="page-heading"><div><p className="eyebrow">OFFICE REVIEW WORKSPACE</p><h1>Review requirements</h1><p className="muted">Only items assigned to your active office assignment are shown.</p></div><div className="counter"><strong>{pendingCount}</strong><span>{filter==='Pending'?'Pending in this view':'Pending shown'}</span></div></div>
       <div className="toolbar"><label className="filter-label">Show<select value={filter} onChange={e=>setFilter(e.target.value)}><option>Pending</option><option>Approved</option><option>Rejected</option><option>All</option></select></label><button className="secondary" onClick={load} disabled={busy}>Refresh</button></div>
@@ -116,7 +118,7 @@ function StudentDashboard({ user }) {
   }
   useEffect(()=>{load();},[]);
   return <>
-    <Header user={user} onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}} />
+    <Header user={user} roleBadge="Student Portal" onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}} />
     <main className="page-wrap">
       <div className="page-heading"><div><p className="eyebrow">STUDENT WORKSPACE</p><h1>My clearance</h1><p className="muted">Your assigned requirements and current progress.</p></div><button className="secondary" onClick={load}>Refresh</button></div>
       {error && <div className="notice error">{error}</div>}
@@ -126,7 +128,7 @@ function StudentDashboard({ user }) {
         <div className="request-heading"><div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div><span className={`status ${request.completion.isComplete?'approved':'pending'}`}>{request.completion.displayLabel}</span></div>
         <div className="progress-line"><span style={{width:`${request.completion.mandatoryTotal ? request.completion.mandatoryApproved/request.completion.mandatoryTotal*100 : 0}%`}} /></div>
         <p className="muted small-text">{request.completion.mandatoryApproved} of {request.completion.mandatoryTotal} mandatory requirements approved</p>
-        {request.requirements.map(item=><div className="student-item" key={item.recordId}><div><b>{item.requirementName}</b><small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}</small>{item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}</div><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></div>)}
+        {request.requirements.map(item=><div className="student-item" key={item.recordId}><div><b>{item.requirementName}</b><small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}</small>{item.instructions && <small className="instructions-note">{item.instructions}</small>}{item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}</div><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></div>)}
       </article>)}</section>
     </main>
   </>;
@@ -144,7 +146,8 @@ export default function App() {
   useEffect(()=>{loadUser();},[]);
   if(checking) return <main className="loading">Connecting to CDCMS…</main>;
   if(!user) return <><Login onLogin={loadUser}/>{loadError&&<div className="floating-error">{loadError}</div>}</>;
+  if(user.roles.includes('System Administrator')) return <AdminDashboard user={user} Header={Header} />;
   if(user.roles.includes('Administrative Office Personnel')) return <StaffDashboard user={user}/>;
   if(user.roles.includes('Student')) return <StudentDashboard user={user}/>;
-  return <><Header user={user} onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}}/><main className="page-wrap"><div className="notice">This first slice provides the office reviewer and student workflows. The administrator configuration interface is planned for a later increment.</div></main></>;
+  return <><Header user={user} onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}}/><main className="page-wrap"><div className="notice">No workspace is assigned for your current role. Contact your system administrator.</div></main></>;
 }

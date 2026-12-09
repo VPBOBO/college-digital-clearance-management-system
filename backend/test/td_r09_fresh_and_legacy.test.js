@@ -115,11 +115,12 @@ describe('TD-R09 Fresh Schema Creation (cdcms_td_r09_fresh_test)', () => {
            AND (column_name LIKE '%snapshot%' OR column_name = 'requirement_definition_id')
          ORDER BY column_name;
       `);
-      assert.equal(recCols.rows.length, 10);
+      assert.equal(recCols.rows.length, 11);
       const nullableAllowed = new Set([
         'applicable_program_id_snapshot',
         'applicable_program_code_snapshot',
-        'applicable_program_name_snapshot'
+        'applicable_program_name_snapshot',
+        'requirement_instructions_snapshot'
       ]);
       for (const row of recCols.rows) {
         if (nullableAllowed.has(row.column_name)) {
