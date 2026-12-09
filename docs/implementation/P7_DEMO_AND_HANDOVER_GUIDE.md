@@ -52,10 +52,17 @@ CDCMS enforces a **backend-authoritative** architecture across three independent
 
 ### Resetting to a Clean Seeded State Before a Demo
 
-Run from `backend/` on your local machine (never on a production database):
+Run from `backend/` on your local machine (never on a production database). Password reset uses `SEED_PASSWORD` from `backend/.env` and preserves existing clearance decisions:
 
-    npm run db:setup
-    npm run db:reset-demo-passwords
+- **Linux / macOS:**
+
+      npm run db:setup
+      ALLOW_DEMO_PASSWORD_RESET=YES npm run db:reset-demo-passwords
+
+- **Windows PowerShell:**
+
+      npm run db:setup
+      $env:ALLOW_DEMO_PASSWORD_RESET="YES"; npm run db:reset-demo-passwords
 
 1. Start the backend API (`cd backend && npm run dev` on `http://127.0.0.1:3000`).
 2. Start the web portal (`cd web && npm run dev` on `http://localhost:5173`).
