@@ -1,32 +1,36 @@
 # Testing the project
 
-This page separates checks already reported by the project owner from checks that still need to be run by the team. A result from one Ubuntu computer does not prove that Windows setup works.
+This page separates automated checks already verified locally and in GitHub Actions CI from checks that still need to be run by the team. A result from Ubuntu or Linux CI does not prove that Windows setup works.
 
 ## Latest recorded results
 
 | Check | Result | Where the evidence comes from |
 |---|---|---|
-| Backend unit tests | 28 passed, 0 failed, 0 skipped after the `test123` update | Owner-supplied terminal output from 2026-11-08; the full output is not saved as a separate file. |
-| PostgreSQL integration tests | Latest owner rerun after the `test123` update: 19 passed, 0 failed, 0 skipped | Terminal output supplied on 2026-11-08; latest output is not saved separately. An earlier run is saved in `docs/evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt`. Target: `cdcms_test`. |
-| Backend `npm ci` | Completed successfully | Owner-reported Ubuntu terminal result. |
-| Web `npm ci` | Completed successfully | Owner-reported Ubuntu terminal result. |
-| Web production build | Completed successfully | Owner-reported Vite build result. |
-| Web reviewer sign-in | Working — owner-reported | Both reviewer accounts signed in and displayed their expected office-specific sample records after the password reset. |
-| Android debug build | Completed successfully | Owner-reported Gradle 8.9 / Java 17 build result. |
-| Windows setup | Not tested yet | A teammate still needs to follow the Windows setup guide on their own computer. |
-| Android student sign-in | Working — owner-reported | Both student accounts signed in on the physical Android phone and displayed their own sample records after the password reset. |
+| Backend unit tests (`npm test`) | 37 passed, 0 failed, 0 skipped | Verified locally on Ubuntu (2026-12-09) and in GitHub Actions CI. |
+| TD-R09 fresh/legacy & broken/matrix suites | 42 passed, 0 failed, 0 skipped (2 fresh/legacy + 40 broken/matrix) | Verified locally via `npm run test:td-r09` and in GitHub Actions CI across dedicated scratch databases. |
+| Core PostgreSQL integration tests (`npm run test:integration`) | 37 passed, 0 failed, 0 skipped | Verified locally and in GitHub Actions CI against `cdcms_td_r09_integration_test`. |
+| P3 admin integration tests (`npm run test:admin`) | 2 passed, 0 failed, 0 skipped | Verified locally (2026-12-09) and in GitHub Actions CI. |
+| P4 instructor integration tests (`npm run test:instructor`) | 4 passed, 0 failed, 0 skipped | Verified locally (2026-12-09) and in GitHub Actions CI. |
+| Total automated backend tests | **122 passed, 0 failed, 0 skipped** | Combined total across `test:td-r09` (116) + `test:admin` (2) + `test:instructor` (4). |
+| Web production build (`npm run build`) | Completed successfully | Verified locally (Vite 8) and in GitHub Actions CI. |
+| Android debug build (`./gradlew assembleDebug`) | Completed successfully | Verified locally (Gradle 8.9, 2026-12-09) and configured in GitHub Actions CI. |
+| Web sign-in (reviewer demo) | Working — owner-reported (earlier slice) | Both reviewer accounts signed in and displayed office-specific sample records; full P3/P4 manual walkthrough pending team recording. |
+| Android student sign-in (physical phone) | Earlier first-slice sign-in working — P4 display re-test pending | Physical-phone sign-in was verified on the first slice; updated P4 Android metadata display and session restart/expiry behavior need device re-verification. |
+| Windows setup | Not tested yet | A teammate still needs to follow [SETUP-WINDOWS.md](SETUP-WINDOWS.md) on a Windows machine. |
+
+Earlier archived status reports remain in `docs/implementation/BUILD_AND_TEST_STATUS_2026-11-08.md` and `docs/implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`, and an earlier integration log is saved in `docs/evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt`.
 
 ## Run the backend unit tests
 
-Open PowerShell in the `backend` folder and run:
+Open PowerShell (or a shell) in the `backend` folder and run:
 
 ```powershell
 npm test
 ```
 
-After the `test123` password validation update, the owner ran `npm test` on Ubuntu. The supplied terminal output reports 28 passed, 0 failed, and 0 skipped. The complete output has not been saved as a separate evidence file.
+This runs the 37 unit tests covering domain completion/decision rules, authentication/cookie handling, database safety guards, demo password reset rules (7 demo accounts), error/diagnostic sanitization, and TD-R09 catalog comparison.
 
-## Build the staff website
+## Build the web portal
 
 Open PowerShell in the `web` folder and run:
 
@@ -34,25 +38,42 @@ Open PowerShell in the `web` folder and run:
 npm run build
 ```
 
-This checks that the website can make a production build. It does not test every browser workflow.
+This checks that the Vite production bundle builds cleanly. It does not replace browser end-to-end testing.
 
-## PostgreSQL integration tests — read first
+## Build the Android debug APK
 
-The integration suite clears and recreates the `public` schema in the database configured for its test run. It must use a separate database named `cdcms_test`, never `cdcms_dev` and never a database containing real or valuable information.
+Open PowerShell in the `android` folder and run:
 
-### Prepare the disposable test database (one time)
-
-In pgAdmin, connect to your local PostgreSQL server and open the Query Tool for the `postgres` database. Run this statement once:
-
-```sql
-CREATE DATABASE cdcms_test OWNER cdcms_app;
+```powershell
+.\gradlew.bat assembleDebug
 ```
 
-If `cdcms_test` already exists, do not create it again. Check that it is your local test database and that `cdcms_app` owns it. The integration suite deletes and recreates its `public` schema repeatedly, so this database must contain no data you need to keep.
+On Linux/macOS, run `./gradlew assembleDebug`.
 
-### Run the integration tests on Windows
+## PostgreSQL integration & TD-R09 test suites — read first
 
-Open PowerShell in the `backend` folder. The following commands read the existing local database URL from `.env`, verify that it points to `cdcms_dev` on `127.0.0.1`, and derive the separate `cdcms_test` URL. The password is not printed or copied into the command:
+The integration and TD-R09 test suites drop and recreate the `public` schema in their designated scratch/test databases. **Never** point `TEST_DATABASE_URL` at `cdcms_dev` or any database containing real or valuable information.
+
+### Prepare the disposable test databases (one time)
+
+In pgAdmin, connect to your local PostgreSQL server and open the Query Tool for the `postgres` database. To run the core, P3 admin, and P4 instructor integration suites, create `cdcms_td_r09_integration_test`:
+
+```sql
+CREATE DATABASE cdcms_td_r09_integration_test OWNER cdcms_app;
+```
+
+To also run the full TD-R09 fresh/legacy/broken/matrix suite (`npm run test:td-r09`), create the four additional scratch databases:
+
+```sql
+CREATE DATABASE cdcms_td_r09_fresh_test OWNER cdcms_app;
+CREATE DATABASE cdcms_td_r09_legacy_test OWNER cdcms_app;
+CREATE DATABASE cdcms_td_r09_broken_test OWNER cdcms_app;
+CREATE DATABASE cdcms_td_r09_matrix_test OWNER cdcms_app;
+```
+
+### Run the integration suites on Windows
+
+Open PowerShell in the `backend` folder. The commands below read your existing local `DATABASE_URL` from `.env`, derive the loopback `cdcms_td_r09_integration_test` URL without printing your password, and run all automated backend suites:
 
 ```powershell
 $databaseUrlLine = Get-Content .env |
@@ -68,11 +89,13 @@ if ($sourceUrl -notmatch '^postgres(?:ql)?://cdcms_app:[^@]+@127\.0\.0\.1:\d+/cd
     throw "Expected DATABASE_URL to use cdcms_app on 127.0.0.1 with database cdcms_dev. Check backend/.env locally."
 }
 
-$env:TEST_DATABASE_URL = $sourceUrl -replace '/cdcms_dev$', '/cdcms_test'
+$env:TEST_DATABASE_URL = $sourceUrl -replace '/cdcms_dev$', '/cdcms_td_r09_integration_test'
 $env:ALLOW_TEST_DATABASE_RESET = 'YES'
 
 try {
-    npm run test:integration
+    npm run test:td-r09
+    npm run test:admin
+    npm run test:instructor
 }
 finally {
     Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
@@ -81,11 +104,7 @@ finally {
 }
 ```
 
-The integration test itself checks for a loopback `_test` database and the explicit `ALLOW_TEST_DATABASE_RESET=YES` setting. It drops and recreates the `public` schema before the suite and before each test. You do **not** need to run `npm run db:reset:test` separately. Never point `TEST_DATABASE_URL` at `cdcms_dev`, a shared database, or a database containing valuable data.
-
-Do not paste your database URL or password into chat, GitHub, or a source file.
-
-The owner reran the integration suite after the latest `test123` password-validation update. The supplied 2026-11-08 terminal output reports 19 passed, 0 failed, and 0 skipped against `cdcms_test`; the latest output is not saved separately. The saved output file documents an earlier run. Rerun after future relevant backend or database changes.
+Each integration test validates that `TEST_DATABASE_URL` points to a loopback `_test` database and that `ALLOW_TEST_DATABASE_RESET=YES` is explicitly set. Do not paste your database URL or password into chat, GitHub, or a source file.
 
 ## Windows team check
 
@@ -93,7 +112,7 @@ The next useful check is for one teammate to:
 
 1. Clone the public repository on a Windows computer.
 2. Follow [SETUP-WINDOWS.md](SETUP-WINDOWS.md) from top to bottom.
-3. Record whether `npm ci`, `npm run db:setup`, staff sign-in, and (if applicable) Android build work.
+3. Record whether `npm ci`, `npm run db:setup`, web portal sign-in (`admin`, `reviewer-a`, `instructor-a`, `student-a`), and (if applicable) Android build work.
 4. Share error messages without passwords, tokens, `.env` contents, or personal machine details.
 
 Do not mark Windows setup as passed until someone has actually completed and recorded it.

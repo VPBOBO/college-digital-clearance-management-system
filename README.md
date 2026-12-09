@@ -2,15 +2,19 @@
 
 CDCMS is a school project that shows how a college clearance process could work online instead of passing around a paper form.
 
-It is a working first version for a class project. It uses fictional **Sample College** data only.
+It is an active MVP prototype for a class project. It uses fictional **Sample College** data only.
 
 ## What you can try
 
-- **Staff website:** office reviewers can sign in, see the items assigned to their office, filter them, and approve or reject an item with a remark.
-- **Student Android app:** students can sign in and view their own clearance items and current progress.
-- **Backend and database:** the backend checks access, saves decisions and history, and calculates the displayed progress.
+- **Web portal (Admin, Office Reviewer, Instructor, Student):**
+  - **System Administrators (P3):** manage user accounts, roles, offices, programs, academic periods, student profiles, requirement definitions, clearance templates, instructor-to-student assignments, clearance generation, and immutable audit logs.
+  - **Office Reviewers:** view items assigned to their office, filter by status, approve or reject with configured remark rules, and inspect decision history.
+  - **Instructors (P4 demo boundary):** view student items assigned directly to them, approve or reject with configured remark rules, and inspect append-only decision history.
+  - **Students:** view their own office and instructor clearance items, instructions, reviewer remarks, and backend-calculated completion progress.
+- **Student Android app:** students can sign in and view their own office and instructor clearance items (including requirement codes, responsible office/instructor, instructions, remarks, and backend-calculated progress).
+- **Backend and database:** Express + PostgreSQL API enforcing authentication, role/ownership authorization, TD-R09 assignment-time snapshots, immutable history/audit trails, and unified backend completion calculation.
 
-The full project is not finished yet. The admin screens for managing school information and clearance requirements are not available. The instructor-processing workflow is also not implemented.
+The full project is not finished yet. Formal institutional policies, SIS/subject-enrollment instructor mapping (`IR-003`), Windows teammate verification, and final publication/licensing checks remain open. Final sign-off is explicitly outside the v0.3 MVP scope.
 
 ## Try the project
 
@@ -25,38 +29,41 @@ Other useful guides:
 
 ## Demo accounts
 
-All five fictional demo accounts use the same local demo password:
+All seven fictional demo accounts use the same local demo password on a fresh seed:
 
 **Password: `test123`**
 
 | Username | Demo role |
 |---|---|
+| `admin` | Sample System Administrator (Admin Portal) |
 | `reviewer-a` | Sample Office A reviewer |
 | `reviewer-b` | Sample Office B reviewer |
-| `student-a` | Sample Student A |
-| `student-b` | Sample Student B |
-| `admin` | Sample administrator account; admin screens are not built yet |
+| `instructor-a` | Sample Instructor A (Instructor Portal) |
+| `instructor-b` | Sample Instructor B (Instructor Portal) |
+| `student-a` | Sample Student A (Web & Android) |
+| `student-b` | Sample Student B (Web & Android) |
 
 This password is public because these are practice accounts. It is only for a local demo on your own computer. Do not use it for personal accounts, real student accounts, a hosted server, or a production system. The backend is set to listen on your own computer by default; keep `ALLOW_LAN=NO`.
 
-When a new local database is seeded from the included `.env.example`, new demo accounts use `test123`. Running setup again does not change passwords for accounts that already exist. See the troubleshooting guide if an existing account needs to be reset.
+When a new local database is seeded from the included `.env.example`, new demo accounts use `test123`. Running setup again does not change passwords for accounts that already exist. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) if existing demo accounts need to be reset.
 
 ## Project folders
 
 ```text
 android/    Student Android app
 backend/    API, database setup, and backend tests
-web/        Staff reviewer website
+web/        Web portal (Admin, Office Reviewer, Instructor, Student)
 docs/       Project requirements, plans, notes, and test records
 ```
 
 ## Tools and versions
 
-The project owner's Ubuntu setup has been reported/tested with Node.js 26.13.0, PostgreSQL 18.6, Java 17, and Gradle 8.9. These are the owner's environment versions, not proof that the same setup has been tested on Windows. The npm projects declare support for Node.js `>=22 <27`; the team has not yet completed the Windows checks or selected a final team-wide Node version.
+The project owner's Ubuntu setup has been tested with Node.js 26.13.0, PostgreSQL 18.6, Gradle 8.9, and JDK 17/25 (GitHub Actions CI runs Node.js 24, PostgreSQL 18, and JDK 17). These are reported verification environments, not proof that Windows setup has been tested. The npm projects declare support for Node.js `>=22 <27`; the team has not yet completed the Windows checks or selected a final team-wide Node version.
 
 ## What has been tested
 
-The owner reports that all 28 backend unit tests passed after the `test123` password update. The full terminal output was supplied in the project conversation but is not saved as a separate evidence file. Both web reviewer accounts reportedly signed in and showed their expected office-specific sample records. Both Android student accounts reportedly signed in on a physical phone and showed their own sample records after the password reset. The owner reran the PostgreSQL integration suite after the latest `test123` password-validation update and supplied terminal output on 2026-11-08: 19 passed, 0 failed, and 0 skipped against `cdcms_test`. The latest output is not saved separately; an earlier run's output remains in `docs/evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt`. Rerun the suite after future relevant backend or database changes. The web production build and Android debug build were also reported successful. Windows setup has not yet been tested by a teammate. See [TESTING.md](TESTING.md) for details.
+As of 2026-12-09, automated verification passes across **122/122 backend tests** (37 unit, 2 fresh/legacy TD-R09, 40 broken/matrix TD-R09, 37 core integration, 2 P3 admin, and 4 P4 instructor integration tests), the **Vite web production build**, and the **Android debug APK build** (`./gradlew assembleDebug`), with continuous verification running in GitHub Actions CI. Earlier physical-phone Android sign-in was reported for the first slice; physical-device re-testing of the updated P4 Android view and teammate verification of `SETUP-WINDOWS.md` remain open. See [TESTING.md](TESTING.md) and [docs/development-progress.md](docs/development-progress.md) for details.
+
 ## GitHub repository
 
 The project is public so the instructor can view progress:
