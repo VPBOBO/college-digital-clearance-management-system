@@ -25,15 +25,17 @@ The original Requirements Baseline 0.1 remains the baseline authority. MVP speci
 ## Current progress and test notes
 
 - [`development-progress.md`](development-progress.md) — what's done, what's in progress, and what remains.
+- [`implementation/P7_DEMO_AND_HANDOVER_GUIDE.md`](implementation/P7_DEMO_AND_HANDOVER_GUIDE.md) — P7 architecture overview, API contract, 7 demo accounts, 10-minute live demo script, and open boundaries.
 - [`implementation/BUILD_AND_TEST_STATUS_2026-12-10.md`](implementation/BUILD_AND_TEST_STATUS_2026-12-10.md) — latest P6 build, test (125/125 backend), and MAC-001–MAC-011 verification status.
 - [`implementation/BUILD_AND_TEST_STATUS_2026-11-09.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-09.md) — archived authentication/session and TD-R09 test results.
+- [`evidence/MANUAL_VERIFICATION_CHECKLISTS_MAC001_MAC008.md`](evidence/MANUAL_VERIFICATION_CHECKLISTS_MAC001_MAC008.md) — fill-in recording templates for Windows setup (`MAC-001`) and Android device/emulator (`MAC-008`) checks.
 - [`implementation/BUILD_AND_TEST_STATUS_2026-11-08.md`](implementation/BUILD_AND_TEST_STATUS_2026-11-08.md) — detailed build and test results, with notes about how the results were obtained.
 - [`evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt`](evidence/POSTGRES_INTEGRATION_TEST_OUTPUT_2026-11-08_AFTER_PASSWORD_CHANGES.txt) — saved PostgreSQL integration-test output.
 - [`environment/M3_Environment_Readiness_Checklist_Ubuntu_Windows_v1.1.md`](environment/M3_Environment_Readiness_Checklist_Ubuntu_Windows_v1.1.md) — checks to complete on all three developer computers.
 
 ## Reviews and project records
 
-- [`reviews/PUBLICATION_REVIEW_2026-11-08.md`](reviews/PUBLICATION_REVIEW_2026-11-08.md) — what has been checked so far for the public GitHub repository and what remains open.
+- [`reviews/PUBLICATION_REVIEW_2026-12-10.md` (latest `TS-18` scan) and [`reviews/PUBLICATION_REVIEW_2026-11-08.md`](reviews/PUBLICATION_REVIEW_2026-11-08.md) — what has been checked so far for the public GitHub repository and what remains open.
 - [`implementation/FIRST_SLICE_IMPLEMENTATION_PILOT.md`](implementation/FIRST_SLICE_IMPLEMENTATION_PILOT.md) — notes about the first working version and its limitations.
 - [`reviews/First-Slice_Contract_Review_Clarifications.md`](reviews/First-Slice_Contract_Review_Clarifications.md) — notes from the first-slice review.
 
