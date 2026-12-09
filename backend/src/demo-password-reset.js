@@ -3,6 +3,8 @@ import { assertLocalDatabaseTarget } from './db-safety.js';
 
 export const DEMO_ACCOUNT_USERNAMES = Object.freeze([
   'admin',
+  'instructor-a',
+  'instructor-b',
   'reviewer-a',
   'reviewer-b',
   'student-a',

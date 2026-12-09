@@ -122,7 +122,8 @@ public class MainActivity extends Activity {
                     if ("Student".equals(roles.getString(i))) isStudent = true;
                 }
 
-                if (!isStudent) { throw new Exception("This Android first-slice app is for Student accounts. Use the web portal for office reviewers.");
+                if (!isStudent) {
+                    throw new Exception("This Android app is for Student accounts. Use the web portal for administrators, office reviewers, and instructors.");
                 }
 
                 stage = "loading student clearance";
@@ -220,16 +221,44 @@ public class MainActivity extends Activity {
                 View divider = new View(this);
                 divider.setBackgroundColor(0xffdce5ed);
                 card.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+                String reqCode = optText(item, "requirementCode");
+                String responsibilityType = optText(item, "responsibilityType");
+                String responsibleParty = optText(item, "responsibleParty");
+                String rolePrefix = "INSTRUCTOR".equals(responsibilityType) ? "Instructor" : "Office";
+
                 TextView name = text(item.optString("requirementName"), 14, true);
                 name.setTextColor(0xff28435e);
-                card.addView(name, spaced(0, 11, 0, 3));
+                card.addView(name, spaced(0, 11, 0, 2));
+
+                StringBuilder meta = new StringBuilder();
+                if (!reqCode.isEmpty()) meta.append(reqCode);
+                if (!responsibleParty.isEmpty()) {
+                    if (meta.length() > 0) meta.append(" · ");
+                    meta.append(rolePrefix).append(": ").append(responsibleParty);
+                }
+                if (meta.length() > 0) {
+                    TextView metaView = text(meta.toString(), 12, false);
+                    metaView.setTextColor(0xff5a6f84);
+                    card.addView(metaView, spaced(0, 0, 0, 3));
+                }
+
                 String kind = item.optBoolean("isMandatory") ? "Mandatory" : "Optional";
                 TextView status = text(kind + " · " + item.optString("status"), 12, true);
                 status.setTextColor(statusColor(item.optString("status")));
-                card.addView(status);
-                String remark = item.optString("remark", "");
-                if (!remark.isEmpty() && !"null".equals(remark)) {
-                    card.addView(text("Reviewer remark: " + remark, 12, false), spaced(0, 4, 0, 0));
+                card.addView(status, spaced(0, 0, 0, 2));
+
+                String instructions = optText(item, "instructions");
+                if (!instructions.isEmpty()) {
+                    TextView instructionsView = text("Instructions: " + instructions, 12, false);
+                    instructionsView.setTextColor(0xff496176);
+                    card.addView(instructionsView, spaced(0, 3, 0, 0));
+                }
+
+                String remark = optText(item, "remark");
+                if (!remark.isEmpty()) {
+                    TextView remarkView = text("Reviewer remark: " + remark, 12, false);
+                    remarkView.setTextColor(0xff7a2e2e);
+                    card.addView(remarkView, spaced(0, 4, 0, 0));
                 }
             }
         }
@@ -297,6 +326,12 @@ public class MainActivity extends Activity {
             throw new Exception(error == null ? "HTTP " + status : error.optString("message", "HTTP " + status));
         }
         return json;
+    }
+
+    private String optText(JSONObject object, String key) {
+        if (object == null || object.isNull(key)) return "";
+        String value = object.optString(key, "").trim();
+        return "null".equalsIgnoreCase(value) ? "" : value;
     }
 
     private String normalizeBase(String value) {
