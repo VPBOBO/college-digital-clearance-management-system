@@ -1,0 +1,103 @@
+name: CDCMS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-tests:
+    name: Backend Tests (118)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: cdcms_app
+          POSTGRES_PASSWORD: ci_local_test_password
+          POSTGRES_DB: cdcms_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cdcms_app -d cdcms_dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      COOKIE_SECURE: 'false'
+      SESSION_TTL_HOURS: '8'
+      DATABASE_URL: postgres://cdcms_app:ci_local_test_password@127.0.0.1:5432/cdcms_dev
+      TEST_DATABASE_URL: postgres://cdcms_app:ci_local_test_password@127.0.0.1:5432/cdcms_td_r09_integration_test
+      ALLOW_DEV_DATABASE: 'YES'
+      ALLOW_DEV_MIGRATIONS: 'YES'
+      ALLOW_TEST_DATABASE_RESET: 'YES'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Create dedicated scratch test databases
+        working-directory: backend
+        run: |
+          node --input-type=module -e "
+            import pg from 'pg';
+            const dbs = [
+              'cdcms_td_r09_fresh_test',
+              'cdcms_td_r09_legacy_test',
+              'cdcms_td_r09_broken_test',
+              'cdcms_td_r09_matrix_test',
+              'cdcms_td_r09_integration_test'
+            ];
+            const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+            await client.connect();
+            for (const db of dbs) {
+              await client.query(\`CREATE DATABASE \"\${db}\"\`);
+            }
+            await client.end();
+          "
+
+      - name: Run unit, TD-R09, and core integration tests (116)
+        working-directory: backend
+        run: npm run test:td-r09
+
+      - name: Run P3 admin integration tests (2)
+        working-directory: backend
+        run: npm run test:admin
+
+  web-build:
+    name: Web Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install web dependencies
+        working-directory: web
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Build web portal
+        working-directory: web
+        run: npm run build
