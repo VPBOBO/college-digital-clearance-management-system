@@ -28,7 +28,7 @@ npm --version
 4. Check the username and use the local demo password `test123` for newly created sample accounts.
 5. Existing accounts keep their old passwords when `npm run db:setup` is run again. Setup does not overwrite existing passwords.
 
-### Reset the five demo accounts
+### Reset the seven demo accounts
 
 Only use this for your own local demo database. First check that `backend\.env` has `DATABASE_URL` pointing to the loopback `cdcms_dev` database, `NODE_ENV=development`, `HOST=127.0.0.1`, `ALLOW_LAN=NO`, and `SEED_PASSWORD=test123`.
 
@@ -44,7 +44,7 @@ finally {
 }
 ```
 
-The reset utility is guarded. It refuses non-development mode, remote database hosts, databases without the `_dev` suffix, non-loopback application hosts, and enabled LAN access. It updates only the five named fictional demo accounts and invalidates their existing sessions. It does not reset the database or erase assignments, decisions, or history.
+The reset utility is guarded. It refuses non-development mode, remote database hosts, databases without the `_dev` suffix, non-loopback application hosts, and enabled LAN access. It updates only the seven named fictional demo accounts (`admin`, `instructor-a`, `instructor-b`, `reviewer-a`, `reviewer-b`, `student-a`, `student-b`) and invalidates their existing sessions. It does not reset the database or erase assignments, decisions, or history.
 
 If the command fails, do not remove the safety checks or edit password hashes directly. Ask the project owner for help.
 

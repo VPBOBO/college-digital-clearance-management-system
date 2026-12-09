@@ -110,7 +110,7 @@ npm ci
 npm run db:setup
 ```
 
-This creates the database tables and fictional Sample College accounts. On a fresh database, the five sample accounts use password `test123`.
+This creates the database tables and fictional Sample College accounts. On a fresh database, the seven sample accounts (`admin`, `reviewer-a`, `reviewer-b`, `instructor-a`, `instructor-b`, `student-a`, `student-b`) use password `test123`.
 
 If the accounts already existed before this setup, their passwords are left unchanged. The password reset instructions are in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
@@ -132,7 +132,7 @@ You should see:
 {"ok":true,"service":"cdcms-api"}
 ```
 
-## 7. Start the staff website
+## 7. Start the web portal
 
 Open a second PowerShell window:
 
@@ -144,7 +144,7 @@ npm run dev
 
 Leave that window open too. Open <http://localhost:5173> in your browser.
 
-Sign in with `reviewer-a` or `reviewer-b`. The demo password is `test123`.
+Sign in with `admin`, `reviewer-a`, `reviewer-b`, `instructor-a`, `instructor-b`, `student-a`, or `student-b`. The demo password is `test123`.
 
 ## 8. Run the Android app (optional)
 

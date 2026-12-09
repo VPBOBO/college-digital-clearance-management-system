@@ -21,6 +21,17 @@ Rules: IDs are never reused. When a requirement is removed, its row is deleted f
 
 ## Entries
 
+### CHG-010 · 2026-12-09 · Add Android debug build to CI and align root guides with P3/P4
+- Changed information: Added an `android-build` job (`./gradlew assembleDebug --no-daemon` on JDK 17) to `.github/workflows/ci.yml` and updated root project guides to match the merged P3/P4 feature set, seven demo accounts, and 122-test verification status.
+- Previous value: GitHub Actions CI ran only backend tests and the web production build; root guides (`README.md`, `HOW-TO-USE.md`, `TESTING.md`, `SETUP-WINDOWS.md`, `TROUBLESHOOTING.md`) still described the first slice with five demo accounts, no admin/instructor screens, and earlier 28-unit / 19-integration test counts.
+- New value: GitHub Actions CI now verifies backend tests (122), web production build, and Android debug APK build on every push/PR to `main`. Root guides accurately document all seven fictional demo accounts, Admin (P3), Office Reviewer, Instructor (P4 demo boundary), and Student (Web + Android) capabilities, current test commands/totals, and still-open boundaries (`IR-003`, Windows teammate verification, physical-device P4 Android re-test, and publication/licensing checks).
+- Reason: Ensure automated CI catches Android compilation regressions and keep onboarding/testing documentation synchronized with the actual codebase (Definition of Done item 8).
+- Source: Post-P4 CI hardening and documentation sync on branch `chore/ci-android-and-docs-sync`, 2026-12-09.
+- Affected components: `.github/workflows/ci.yml`, `README.md`, `HOW-TO-USE.md`, `TESTING.md`, `SETUP-WINDOWS.md`, `TROUBLESHOOTING.md`, and `docs/change-log.md`.
+- Implementation consequences: Every PR into `main` now runs three CI jobs (Backend Tests, Web Production Build, Android Debug Build). Historical first-slice status reports in `docs/implementation/` remain preserved unchanged as archival records.
+- Documents updated: `README.md`; `HOW-TO-USE.md`; `TESTING.md`; `SETUP-WINDOWS.md`; `TROUBLESHOOTING.md`; `docs/change-log.md`.
+- Checklist updated: not applicable; Requirements Baseline 0.1 and owner-approved MVP Specification v0.3 remain unchanged.
+
 ### CHG-009 · 2026-12-09 · Align Android student app and demo password reset with P4 accounts
 - Changed information: Updated the Android student client (`MainActivity.java`) to render P3/P4 requirement metadata and expanded `DEMO_ACCOUNT_USERNAMES` in `backend/src/demo-password-reset.js` to include `instructor-a` and `instructor-b`.
 - Previous value: `MainActivity.java` displayed only requirement name, mandatory/optional flag, status, and remark, and `db:reset-demo-passwords` supported only the original five demo accounts.
