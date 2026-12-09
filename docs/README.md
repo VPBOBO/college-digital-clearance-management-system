@@ -35,7 +35,7 @@ The original Requirements Baseline 0.1 remains the baseline authority. MVP speci
 
 ## Reviews and project records
 
-- [`reviews/PUBLICATION_REVIEW_2026-12-10.md` (latest `TS-18` scan) and [`reviews/PUBLICATION_REVIEW_2026-11-08.md`](reviews/PUBLICATION_REVIEW_2026-11-08.md) — what has been checked so far for the public GitHub repository and what remains open.
+- [`reviews/PUBLICATION_REVIEW_2026-12-10.md`](reviews/PUBLICATION_REVIEW_2026-12-10.md) — latest `TS-18` public repository safety scan (earlier review: [`reviews/PUBLICATION_REVIEW_2026-11-08.md`](reviews/PUBLICATION_REVIEW_2026-11-08.md)).
 - [`implementation/FIRST_SLICE_IMPLEMENTATION_PILOT.md`](implementation/FIRST_SLICE_IMPLEMENTATION_PILOT.md) — notes about the first working version and its limitations.
 - [`reviews/First-Slice_Contract_Review_Clarifications.md`](reviews/First-Slice_Contract_Review_Clarifications.md) — notes from the first-slice review.
 
