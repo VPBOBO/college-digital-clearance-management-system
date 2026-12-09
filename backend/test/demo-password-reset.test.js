@@ -95,9 +95,11 @@ test('rejects missing and too-short demo passwords', () => {
   assert.throws(() => validateDemoPassword('short'), /at least 7 characters/);
 });
 
-test('only the five designated fictional accounts are eligible', () => {
+test('only the seven designated fictional accounts are eligible', () => {
   assert.deepEqual(DEMO_ACCOUNT_USERNAMES, [
     'admin',
+    'instructor-a',
+    'instructor-b',
     'reviewer-a',
     'reviewer-b',
     'student-a',
@@ -110,11 +112,11 @@ test('only the five designated fictional accounts are eligible', () => {
 test('generates independently salted hashes for the same demo password', async () => {
   const hashes = [];
 
-  for (let index = 0; index < 5; index += 1) {
+  for (let index = 0; index < 7; index += 1) {
     hashes.push(await createDemoPasswordHash('test123'));
   }
 
-  assert.equal(new Set(hashes).size, 5);
+  assert.equal(new Set(hashes).size, 7);
 
   for (const hash of hashes) {
     assert.equal(

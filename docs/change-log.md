@@ -21,6 +21,17 @@ Rules: IDs are never reused. When a requirement is removed, its row is deleted f
 
 ## Entries
 
+### CHG-009 · 2026-12-09 · Align Android student app and demo password reset with P4 accounts
+- Changed information: Updated the Android student client (`MainActivity.java`) to render P3/P4 requirement metadata and expanded `DEMO_ACCOUNT_USERNAMES` in `backend/src/demo-password-reset.js` to include `instructor-a` and `instructor-b`.
+- Previous value: `MainActivity.java` displayed only requirement name, mandatory/optional flag, status, and remark, and `db:reset-demo-passwords` supported only the original five demo accounts.
+- New value: `MainActivity.java` displays `requirementCode`, Office vs. Instructor responsibility (`responsibilityType` and `responsibleParty`), `instructions`, and `remark`, and updates the non-student role error message to reference administrators, office reviewers, and instructors. `DEMO_ACCOUNT_USERNAMES` now includes all seven fictional demo accounts (`admin`, `instructor-a`, `instructor-b`, `reviewer-a`, `reviewer-b`, `student-a`, `student-b`). Verified with `npm test` (37/37 passed) and `./gradlew assembleDebug` (`BUILD SUCCESSFUL`).
+- Reason: Ensure the Android student client accurately distinguishes office and instructor clearance items introduced in P3/P4 and allow `npm run db:reset-demo-passwords` to manage all seeded local demo accounts consistently.
+- Source: Post-P4 client and local tooling alignment on branch `feat/p4-android-and-demo-reset`, 2026-12-09.
+- Affected components: `android/app/src/main/java/com/samplecollege/cdcms/MainActivity.java`, `backend/src/demo-password-reset.js`, `backend/test/demo-password-reset.test.js`, `docs/development-progress.md`, and `docs/change-log.md`.
+- Implementation consequences: Installing the updated debug APK on a physical Android device or emulator requires rebuilding/installing `android/app/build/outputs/apk/debug/app-debug.apk`. Running `npm run db:reset-demo-passwords` requires all seven demo accounts to exist in the local `_dev` database.
+- Documents updated: `docs/development-progress.md`; `docs/change-log.md`.
+- Checklist updated: not applicable; Requirements Baseline 0.1 and owner-approved MVP Specification v0.3 remain unchanged.
+
 ### CHG-008 · 2026-12-09 · Implement P4 Instructor Processing and record P3/P4 verification
 - Changed information: Implemented the P4 Instructor Processing increment (schema, API, admin assignment configuration, combined student completion, seed fixtures, web portal, CI, and integration tests) while preserving all TD-R09 office snapshot invariants.
 - Previous value: Instructor clearance processing was not implemented; only office-based clearance records were assigned, reviewed, and included in student completion.
