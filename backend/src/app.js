@@ -88,7 +88,9 @@ export function createApp(pool) {
     if (!recordId) throw new AppError(400, 'INVALID_RECORD_ID', 'Record identifier must be a positive integer.');
     const result = await pool.query(
       `SELECT crr.id AS record_id, crr.status, cr.id AS request_id,
+              cr.academic_period_label_snapshot AS academic_period,
               sp.student_number, sp.full_name AS student_name,
+              sp.year_level, sp.contact_number,
               cr.student_program_name_snapshot AS program_name,
               crr.requirement_code_snapshot AS requirement_code,
               crr.requirement_name_snapshot AS requirement_name,
@@ -96,11 +98,20 @@ export function createApp(pool) {
               crr.office_name_snapshot AS office_name,
               crr.is_mandatory_snapshot AS is_mandatory,
               crr.remark_required_on_reject_snapshot AS remark_required_on_reject,
-              crr.created_at
+              crr.created_at,
+              phe.remark AS latest_remark,
+              phe.created_at AS decided_at
          FROM clearance_requirement_records crr
          JOIN clearance_requests cr ON cr.id = crr.clearance_request_id
          JOIN student_profiles sp ON sp.id = cr.student_profile_id AND sp.is_active = TRUE
          JOIN user_accounts student_account ON student_account.id = sp.user_id AND student_account.is_active = TRUE
+         LEFT JOIN LATERAL (
+           SELECT remark, created_at
+             FROM processing_history_events
+            WHERE requirement_record_id = crr.id
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+         ) phe ON TRUE
         WHERE crr.id = $1
           AND EXISTS (SELECT 1 FROM office_staff_assignments osa
                        WHERE osa.user_id = $2 AND osa.office_id = crr.office_id AND osa.is_active = TRUE)
@@ -123,8 +134,11 @@ export function createApp(pool) {
       `SELECT crr.id AS record_id,
               crr.status,
               cr.id AS request_id,
+              cr.academic_period_label_snapshot AS academic_period,
               sp.student_number,
               sp.full_name AS student_name,
+              sp.year_level,
+              sp.contact_number,
               cr.student_program_name_snapshot AS program_name,
               crr.requirement_code_snapshot AS requirement_code,
               crr.requirement_name_snapshot AS requirement_name,
@@ -132,11 +146,20 @@ export function createApp(pool) {
               crr.office_name_snapshot AS office_name,
               crr.is_mandatory_snapshot AS is_mandatory,
               crr.remark_required_on_reject_snapshot AS remark_required_on_reject,
-              crr.created_at
+              crr.created_at,
+              phe.remark AS latest_remark,
+              phe.created_at AS decided_at
          FROM clearance_requirement_records crr
          JOIN clearance_requests cr ON cr.id = crr.clearance_request_id
          JOIN student_profiles sp ON sp.id = cr.student_profile_id AND sp.is_active = TRUE
          JOIN user_accounts student_account ON student_account.id = sp.user_id AND student_account.is_active = TRUE
+         LEFT JOIN LATERAL (
+           SELECT remark, created_at
+             FROM processing_history_events
+            WHERE requirement_record_id = crr.id
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+         ) phe ON TRUE
         WHERE EXISTS (
           SELECT 1 FROM office_staff_assignments osa
            WHERE osa.user_id = $1 AND osa.office_id = crr.office_id AND osa.is_active = TRUE

@@ -152,12 +152,19 @@ public final class StaffReviewView {
         final String studentName = UiKit.optText(item, "student_name");
         final String studentNumber = UiKit.optText(item, "student_number");
         final String programName = UiKit.optText(item, "program_name");
+        final String yearLevel = UiKit.optText(item, "year_level");
+        final String contactNumber = UiKit.optText(item, "contact_number");
         final String status = UiKit.optText(item, "status");
         final String owner = UiKit.optText(item, mode.ownerField);
         final String period = UiKit.optText(item, "academic_period");
         final String instructions = UiKit.optText(item, "requirement_instructions");
         final String latestRemark = UiKit.optText(item, "latest_remark");
+        final String decidedAt = UiKit.optText(item, "decided_at");
         final boolean mandatory = item.optBoolean("is_mandatory", true);
+        final boolean needsStamp = instructions.toLowerCase(Locale.US).contains("stamp");
+        final boolean isApproved = "Approved".equalsIgnoreCase(status);
+        final String signMode = needsStamp ? "Signature & Stamp" : "Signature";
+        final String badgeLabel = (isApproved && needsStamp) ? "Cleared & Stamped" : status;
 
         LinearLayout top = new LinearLayout(ctx);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -170,7 +177,7 @@ public final class StaffReviewView {
         }
         titleCol.addView(UiKit.text(ctx, reqName, 16, true, UiKit.TEXT_DARK), UiKit.spaced(ctx, 0, 2, 0, 0));
         top.addView(titleCol, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
-        top.addView(UiKit.statusBadge(ctx, status));
+        top.addView(UiKit.statusBadge(ctx, badgeLabel));
         card.addView(top);
 
         // Student metadata
@@ -178,13 +185,23 @@ public final class StaffReviewView {
         studentBox.addView(UiKit.text(ctx, studentName, 14, true, UiKit.TEXT_DARK));
         StringBuilder sub = new StringBuilder(studentNumber);
         if (!programName.isEmpty()) sub.append(" · ").append(programName);
+        if (!yearLevel.isEmpty()) sub.append(" · ").append(yearLevel);
+        if (!contactNumber.isEmpty()) sub.append("\nContact: ").append(contactNumber);
         if (!owner.isEmpty()) sub.append("\n").append(mode.ownerPrefix).append(": ").append(owner);
         if (!period.isEmpty()) sub.append(" · ").append(period);
         studentBox.addView(UiKit.text(ctx, sub.toString(), 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 2, 0, 0));
         card.addView(studentBox, UiKit.spaced(ctx, 0, 10, 0, 0));
 
+        String decidedDate = decidedAt.length() >= 10 ? decidedAt.substring(0, 10) : decidedAt;
+        StringBuilder signoff = new StringBuilder(isApproved ? "Signed (" + signMode + ")" : "Sign-off: " + signMode);
+        if (!decidedDate.isEmpty()) signoff.append(" · ").append(decidedDate);
+        card.addView(
+            UiKit.text(ctx, signoff.toString(), 12, true, isApproved ? UiKit.APPROVE : UiKit.TEXT_MUTED),
+            UiKit.spaced(ctx, 0, 8, 0, 0)
+        );
+
         if (!instructions.isEmpty()) {
-            card.addView(UiKit.text(ctx, "Instructions: " + instructions, 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 8, 0, 0));
+            card.addView(UiKit.text(ctx, "Instructions: " + instructions, 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 6, 0, 0));
         }
 
         if (!latestRemark.isEmpty()) {
@@ -195,7 +212,7 @@ public final class StaffReviewView {
             LinearLayout primaryRow = new LinearLayout(ctx);
             primaryRow.setOrientation(LinearLayout.HORIZONTAL);
 
-            Button approveBtn = UiKit.button(ctx, "Approve", UiKit.APPROVE, 0xFFFFFFFF);
+            Button approveBtn = UiKit.button(ctx, needsStamp ? "Approve & Stamp" : "Approve", UiKit.APPROVE, 0xFFFFFFFF);
             Button rejectBtn = UiKit.button(ctx, "Reject", UiKit.BG_CARD, UiKit.REJECT);
             primaryRow.addView(approveBtn, UiKit.weightSpaced(ctx, 0, 0, 6, 0, 1f));
             primaryRow.addView(rejectBtn, UiKit.weightSpaced(ctx, 6, 0, 0, 0, 1f));
@@ -235,9 +252,9 @@ public final class StaffReviewView {
             card.addView(rejectPanel, UiKit.spaced(ctx, 0, 10, 0, 0));
 
             approveBtn.setOnClickListener(v -> new AlertDialog.Builder(ctx)
-                .setTitle("Approve requirement?")
-                .setMessage("Approve " + code + " for " + studentName + "? Decisions cannot be undone.")
-                .setPositiveButton("Approve", (dialog, which) -> actions.onSubmitDecision(recordId, "Approved", null))
+                .setTitle(needsStamp ? "Approve & stamp requirement?" : "Approve requirement?")
+                .setMessage((needsStamp ? "Approve and stamp " : "Approve ") + code + " for " + studentName + "? Decisions cannot be undone.")
+                .setPositiveButton(needsStamp ? "Approve & Stamp" : "Approve", (dialog, which) -> actions.onSubmitDecision(recordId, "Approved", null))
                 .setNegativeButton("Cancel", null)
                 .show());
 
