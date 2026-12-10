@@ -361,26 +361,28 @@ test('P4-03 (TS-08): Rejection remark policies REQUIRED, OPTIONAL, and UNSPECIFI
   const queue = await apiReq(instACookie, '/api/instructor/review-items?status=Pending');
   const byCode = Object.fromEntries(queue.data.items.map((i) => [i.requirement_code, i.record_id]));
 
-  // REQUIRED blocks empty/whitespace remark, succeeds with non-empty remark
+  // Remarks over 1000 characters are blocked (422); blank or optional remarks succeed regardless of legacy flag
+  const reqTooLong = await apiReq(instACookie, `/api/instructor/review-items/${byCode['POL-REQ']}/decision`, {
+    method: 'POST',
+    body: { decision: 'Rejected', remark: 'x'.repeat(1001) }
+  });
+  assert.equal(reqTooLong.status, 422);
+  assert.equal(reqTooLong.data.error.code, 'REMARK_TOO_LONG');
+
   const reqBlank = await apiReq(instACookie, `/api/instructor/review-items/${byCode['POL-REQ']}/decision`, {
     method: 'POST',
     body: { decision: 'Rejected', remark: '   ' }
   });
-  assert.equal(reqBlank.status, 422);
-  assert.equal(reqBlank.data.error.code, 'REMARK_REQUIRED');
+  assert.equal(reqBlank.status, 200);
+  assert.equal(reqBlank.data.remark, null);
 
-  const reqValid = await apiReq(instACookie, `/api/instructor/review-items/${byCode['POL-REQ']}/decision`, {
+  // Non-empty optional remark is trimmed and stored
+  const optWithNote = await apiReq(instACookie, `/api/instructor/review-items/${byCode['POL-OPT']}/decision`, {
     method: 'POST',
-    body: { decision: 'Rejected', remark: 'Missing signed lab sheet.' }
+    body: { decision: 'Rejected', remark: '  Missing signed lab sheet.  ' }
   });
-  assert.equal(reqValid.status, 200);
-
-  // OPTIONAL permits empty remark
-  const optBlank = await apiReq(instACookie, `/api/instructor/review-items/${byCode['POL-OPT']}/decision`, {
-    method: 'POST',
-    body: { decision: 'Rejected', remark: '' }
-  });
-  assert.equal(optBlank.status, 200);
+  assert.equal(optWithNote.status, 200);
+  assert.equal(optWithNote.data.remark, 'Missing signed lab sheet.');
 
   // UNSPECIFIED permits empty remark
   const unsBlank = await apiReq(instACookie, `/api/instructor/review-items/${byCode['POL-UNS']}/decision`, {
@@ -429,18 +431,17 @@ test('P4-04 (TD-R09 & AUTH-07): Historical snapshots survive config edits; inact
     }
   })).status, 200);
 
-  // Snapshot on existing record remains unchanged and still enforces original REQUIRED policy
+  // Snapshot on existing record remains unchanged after admin config edits
   const stuView = await apiReq(stuACookie, '/api/student/clearance-requests');
   const instItem = stuView.data.requests[0].requirements.find((r) => r.responsibilityType === 'INSTRUCTOR');
   assert.equal(instItem.requirementName, 'Original Instructor Label');
   assert.equal(instItem.responsibleParty, 'Instructor Alpha');
 
-  const stillRequired = await apiReq(instACookie, `/api/instructor/review-items/${recordId}/decision`, {
-    method: 'POST',
-    body: { decision: 'Rejected', remark: '' }
-  });
-  assert.equal(stillRequired.status, 422);
-  assert.equal(stillRequired.data.error.code, 'REMARK_REQUIRED');
+  const snapRow = (await pool.query(
+    'SELECT remark_required_on_reject_snapshot FROM instructor_clearance_records WHERE id = $1',
+    [recordId]
+  )).rows[0];
+  assert.equal(snapRow.remark_required_on_reject_snapshot, 'REQUIRED');
 
   // AUTH-07: Deactivating the instructor assignment blocks pending decisions
   assert.equal((await apiReq(adminCookie, `/api/admin/instructor-assignments/${assignmentId}/deactivate`, {

@@ -41,22 +41,27 @@ test('whitespace-only remarks normalize to null', () => {
   assert.equal(normalizeRemark('  note  '), 'note');
 });
 
-test('REQUIRED reject remarks return 422 when missing or whitespace only', () => {
-  expectAppError(() => validateDecision({
-    currentStatus: 'Pending', decision: 'Rejected', remarkFlag: 'REQUIRED', remark: '   '
-  }), 422, 'REMARK_REQUIRED');
+test('reject remarks are always optional regardless of legacy policy flag', () => {
+  for (const remarkFlag of ['REQUIRED', 'OPTIONAL', 'UNSPECIFIED', undefined]) {
+    const result = validateDecision({
+      currentStatus: 'Pending', decision: 'Rejected', remarkFlag, remark: '   '
+    });
+    assert.equal(result.decision, 'Rejected');
+    assert.equal(result.remark, null);
+  }
 });
 
-test('OPTIONAL reject remarks may be omitted', () => {
+test('optional reject remarks preserve trimmed text when provided', () => {
   const result = validateDecision({
-    currentStatus: 'Pending', decision: 'Rejected', remarkFlag: 'OPTIONAL', remark: '  '
+    currentStatus: 'Pending', decision: 'Rejected', remarkFlag: 'OPTIONAL', remark: '  Missing form  '
   });
-  assert.equal(result.remark, null);
+  assert.equal(result.decision, 'Rejected');
+  assert.equal(result.remark, 'Missing form');
 });
 
 test('already-processed state is checked before remark validation and returns 409', () => {
   expectAppError(() => validateDecision({
-    currentStatus: 'Approved', decision: 'Rejected', remarkFlag: 'REQUIRED', remark: ''
+    currentStatus: 'Approved', decision: 'Rejected', remarkFlag: 'REQUIRED', remark: 'x'.repeat(1001)
   }), 409, 'DECISION_CONFLICT');
 });
 

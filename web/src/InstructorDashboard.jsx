@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import QuickRemarkChips from './QuickRemarkChips.jsx';
 import { api } from './api.js';
 
 function InstructorReviewItem({ item, onDecision, busy }) {
@@ -55,7 +56,6 @@ function InstructorReviewItem({ item, onDecision, busy }) {
         <span>
           <small>Requirement type</small>
           <b>{item.is_mandatory ? 'Mandatory' : 'Optional'}</b>
-          <small>Reject remark: {item.remark_required_on_reject}</small>
         </span>
       </div>
 
@@ -68,12 +68,13 @@ function InstructorReviewItem({ item, onDecision, busy }) {
           showReject ? (
             <div className="reject-box">
               <label>
-                Remark {item.remark_required_on_reject === 'REQUIRED' ? '(required)' : '(optional)'}
+                Remark (optional)
+                <QuickRemarkChips value={remark} onChange={setRemark} disabled={busy} />
                 <textarea
                   rows="2"
                   value={remark}
                   onChange={(e) => setRemark(e.target.value)}
-                  placeholder="Explain the rejection for the student…"
+                  placeholder="Leave blank or add an optional note for the student…"
                 />
               </label>
               <div className="button-row">

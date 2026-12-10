@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import QuickRemarkChips from './QuickRemarkChips.jsx';
 import { api } from './api.js';
 import AdminDashboard from './AdminDashboard.jsx';
 import InstructorDashboard from './InstructorDashboard.jsx';
@@ -59,8 +60,9 @@ function ReviewItem({ item, onDecision, busy }) {
     </div>
     {item.status === 'Pending' && <div className="decision-area">
       {showReject ? <div className="reject-box">
-        <label>Remark {item.remark_required_on_reject === 'REQUIRED' ? '(required)' : '(optional)'}
-          <textarea rows="2" value={remark} onChange={e=>setRemark(e.target.value)} placeholder="Explain the rejection for the student…" />
+        <label>Remark (optional)
+          <QuickRemarkChips value={remark} onChange={setRemark} disabled={busy} />
+          <textarea rows="2" value={remark} onChange={e=>setRemark(e.target.value)} placeholder="Leave blank or add an optional note for the student…" />
         </label>
         <div className="button-row"><button className="danger" disabled={busy} onClick={()=>onDecision(item.record_id,'Rejected',remark)}>Confirm rejection</button><button className="secondary" onClick={()=>setShowReject(false)}>Cancel</button></div>
       </div> : <div className="button-row"><button className="approve" disabled={busy} onClick={()=>onDecision(item.record_id,'Approved')}>Approve</button><button className="secondary" disabled={busy} onClick={()=>setShowReject(true)}>Reject</button></div>}

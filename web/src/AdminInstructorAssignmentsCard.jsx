@@ -152,15 +152,6 @@ export default function AdminInstructorAssignmentsCard({ data, onChanged, onErro
           <option value="false">Optional</option>
         </select>
 
-        <select
-          value={form.remarkRequiredOnReject}
-          onChange={(e) => setForm({ ...form, remarkRequiredOnReject: e.target.value })}
-        >
-          <option value="REQUIRED">Reject remark: REQUIRED</option>
-          <option value="OPTIONAL">Reject remark: OPTIONAL</option>
-          <option value="UNSPECIFIED">Reject remark: UNSPECIFIED</option>
-        </select>
-
         <button className="primary compact" disabled={busy}>Add instructor assignment</button>
       </form>
 
@@ -187,7 +178,7 @@ export default function AdminInstructorAssignmentsCard({ data, onChanged, onErro
                   <code>{item.assignment_code}</code> — {item.assignment_label}
                   {item.instructions && <div><small className="muted">{item.instructions}</small></div>}
                 </td>
-                <td>{item.is_mandatory ? 'Mandatory' : 'Optional'} · Reject: {item.remark_required_on_reject}</td>
+                <td>{item.is_mandatory ? 'Mandatory' : 'Optional'}</td>
                 <td><span className={`status ${item.is_active ? 'approved' : 'rejected'}`}>{item.is_active ? 'Active' : 'Inactive'}</span></td>
                 <td>
                   <button

@@ -9,7 +9,7 @@ export default function AdminTemplatesTab({ data, trFilterTemplate, onFilterTemp
   const [ctForm, setCtForm] = useState({ code: '', name: '', academicPeriodId: '' });
   const [trForm, setTrForm] = useState({
     templateId: '', requirementDefinitionId: '', isMandatory: true,
-    remarkRequiredOnReject: 'UNSPECIFIED', applicableProgramId: ''
+    remarkRequiredOnReject: 'OPTIONAL', applicableProgramId: ''
   });
 
   async function run(fn, msg) {
@@ -179,11 +179,6 @@ export default function AdminTemplatesTab({ data, trFilterTemplate, onFilterTemp
             <input type="checkbox" checked={trForm.isMandatory} onChange={(e) => setTrForm({ ...trForm, isMandatory: e.target.checked })} />
             Mandatory
           </label>
-          <select value={trForm.remarkRequiredOnReject} onChange={(e) => setTrForm({ ...trForm, remarkRequiredOnReject: e.target.value })}>
-            <option value="UNSPECIFIED">Remark: UNSPECIFIED</option>
-            <option value="OPTIONAL">Remark: OPTIONAL</option>
-            <option value="REQUIRED">Remark: REQUIRED</option>
-          </select>
           <select value={trForm.applicableProgramId} onChange={(e) => setTrForm({ ...trForm, applicableProgramId: e.target.value })}>
             <option value="">All programs</option>
             {data.programs.map((p) => <option key={p.id} value={p.id}>{p.code} only</option>)}
@@ -199,7 +194,7 @@ export default function AdminTemplatesTab({ data, trFilterTemplate, onFilterTemp
                   <td><code>{tr.template_code}</code></td>
                   <td><code>{tr.requirement_code}</code> — {tr.requirement_name}</td>
                   <td>{tr.office_code}</td>
-                  <td>{tr.is_mandatory ? 'Mandatory' : 'Optional'} · {tr.remark_required_on_reject}</td>
+                  <td>{tr.is_mandatory ? 'Mandatory' : 'Optional'}</td>
                   <td>{tr.applicable_program_code ? `${tr.applicable_program_code} only` : 'All programs'}</td>
                   <td><span className={`status ${tr.is_active ? 'approved' : 'inactive'}`}>{tr.is_active ? 'Active' : 'Inactive'}</span></td>
                   <td>
