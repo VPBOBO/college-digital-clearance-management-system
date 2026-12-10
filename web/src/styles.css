@@ -33,3 +33,21 @@ button.compact{padding:7px 12px;font-size:12px;border-radius:8px;white-space:now
 .chip-btn{background:#edf3f8;color:#27445f;border:1px solid #d5e1ec;border-radius:20px;padding:5px 11px;font-size:12px;font-weight:600}
 .chip-btn:hover{background:#dfeaf4}
 .chip-btn.active{background:#173b65;color:#fff;border-color:#173b65}
+
+.request-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.student-form-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 0.9rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+.student-form-meta dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
+.student-form-meta dd { margin: 0.1rem 0 0; font-size: 0.9rem; font-weight: 600; color: #0f172a; }
+@media print {
+  header, .page-heading button, .no-print { display: none !important; }
+  .request-card { box-shadow: none !important; border: 1px solid #334155 !important; }
+}

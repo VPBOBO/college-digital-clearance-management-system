@@ -22,7 +22,8 @@
     "db:reset-demo-passwords": "node scripts/reset-demo-passwords.js",
     "test:admin": "node --test test/admin-p3.test.js",
     "test:instructor": "node --test test/instructor-p4.test.js",
-    "test:acceptance": "node --test test/acceptance-p6.test.js"
+    "test:acceptance": "node --test test/acceptance-p6.test.js",
+    "db:seed:campus": "node src/seed-campus.js"
   },
   "dependencies": {
     "argon2": "0.45.2",

@@ -213,6 +213,12 @@ export function createApp(pool) {
     SELECT cr.id AS request_id,
            cr.academic_period_label_snapshot AS academic_period,
            cr.created_at,
+           sp.full_name AS student_name,
+           sp.student_number,
+           cr.student_program_code_snapshot AS student_program_code,
+           cr.student_program_name_snapshot AS student_program_name,
+           sp.year_level AS student_year_level,
+           sp.contact_number AS student_contact_number,
            item.source_order,
            item.responsibility_type,
            item.responsible_party,
@@ -222,7 +228,8 @@ export function createApp(pool) {
            item.requirement_name,
            item.requirement_instructions,
            item.is_mandatory,
-           item.remark
+           item.remark,
+           item.decided_at
       FROM clearance_requests cr
       JOIN student_profiles sp ON sp.id = cr.student_profile_id
       JOIN LATERAL (
@@ -239,7 +246,12 @@ export function createApp(pool) {
                   FROM processing_history_events phe
                  WHERE phe.requirement_record_id = crr.id
                  ORDER BY phe.created_at DESC, phe.id DESC
-                 LIMIT 1) AS remark
+                 LIMIT 1) AS remark,
+               (SELECT phe.created_at
+                  FROM processing_history_events phe
+                 WHERE phe.requirement_record_id = crr.id
+                 ORDER BY phe.created_at DESC, phe.id DESC
+                 LIMIT 1) AS decided_at
           FROM clearance_requirement_records crr
          WHERE crr.clearance_request_id = cr.id
         UNION ALL
@@ -256,7 +268,12 @@ export function createApp(pool) {
                   FROM instructor_processing_history_events iphe
                  WHERE iphe.instructor_record_id = icr.id
                  ORDER BY iphe.created_at DESC, iphe.id DESC
-                 LIMIT 1) AS remark
+                 LIMIT 1) AS remark,
+               (SELECT iphe.created_at
+                  FROM instructor_processing_history_events iphe
+                 WHERE iphe.instructor_record_id = icr.id
+                 ORDER BY iphe.created_at DESC, iphe.id DESC
+                 LIMIT 1) AS decided_at
           FROM instructor_clearance_records icr
          WHERE icr.clearance_request_id = cr.id
       ) item ON TRUE`;
@@ -301,6 +318,14 @@ function groupStudentRows(rows) {
         requestId: row.request_id,
         academicPeriod: row.academic_period,
         createdAt: row.created_at,
+        student: {
+          fullName: row.student_name ?? null,
+          studentNumber: row.student_number ?? null,
+          programCode: row.student_program_code ?? null,
+          programName: row.student_program_name ?? null,
+          yearLevel: row.student_year_level ?? null,
+          contactNumber: row.student_contact_number ?? null
+        },
         requirements: []
       });
     }
@@ -313,7 +338,8 @@ function groupStudentRows(rows) {
       instructions: row.requirement_instructions ?? null,
       status: row.status,
       isMandatory: row.is_mandatory,
-      remark: row.remark
+      remark: row.remark,
+      decidedAt: row.decided_at ?? null
     });
   }
   return [...grouped.values()].map((request) => ({

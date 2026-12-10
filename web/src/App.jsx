@@ -128,10 +128,17 @@ function StudentDashboard({ user }) {
       {busy && <p className="muted">Loading your clearance…</p>}
       {!busy && requests.length===0 && <div className="empty"><h2>No clearance request found</h2><p className="muted">Ask your administrator to assign a clearance template.</p></div>}
       <section className="student-requests">{requests.map(request=><article className="request-card" key={request.requestId}>
-        <div className="request-heading"><div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div><span className={`status ${request.completion.isComplete?'approved':'pending'}`}>{request.completion.displayLabel}</span></div>
+        <div className="request-heading"><div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div><div className="request-actions"><button type="button" className="secondary no-print" onClick={()=>window.print()}>Print form</button><span className={`status ${request.completion.isComplete?'approved':'pending'}`}>{request.completion.displayLabel}</span></div></div>
+        {request.student && <dl className="student-form-meta">
+          <div><dt>Name</dt><dd>{request.student.fullName || '—'}</dd></div>
+          <div><dt>ID Number</dt><dd>{request.student.studentNumber || '—'}</dd></div>
+          <div><dt>Course / Year Level</dt><dd>{[request.student.programCode || request.student.programName, request.student.yearLevel].filter(Boolean).join(' · ') || '—'}</dd></div>
+          <div><dt>Contact No.</dt><dd>{request.student.contactNumber || '—'}</dd></div>
+          <div><dt>Semester / School Year</dt><dd>{request.academicPeriod || '—'}</dd></div>
+        </dl>}
         <div className="progress-line"><span style={{width:`${request.completion.mandatoryTotal ? request.completion.mandatoryApproved/request.completion.mandatoryTotal*100 : 0}%`}} /></div>
         <p className="muted small-text">{request.completion.mandatoryApproved} of {request.completion.mandatoryTotal} mandatory requirements approved</p>
-        {request.requirements.map(item=><div className="student-item" key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`}><div><b>{item.requirementName}</b><small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}{item.responsibleParty?` · ${item.responsibilityType==='INSTRUCTOR'?'Instructor':'Office'}: ${item.responsibleParty}`:''}</small>{item.instructions && <small className="instructions-note">{item.instructions}</small>}{item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}</div><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></div>)}
+        {request.requirements.map(item=><div className="student-item" key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`}><div><b>{item.requirementName}</b><small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}{item.responsibleParty?` · ${item.responsibilityType==='INSTRUCTOR'?'Instructor':'Office'}: ${item.responsibleParty}`:''}{item.decidedAt?` · ${new Date(item.decidedAt).toLocaleDateString()}`:''}</small>{item.instructions && <small className="instructions-note">{item.instructions}</small>}{item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}</div><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></div>)}
       </article>)}</section>
     </main>
   </>;

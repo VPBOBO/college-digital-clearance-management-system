@@ -58,6 +58,38 @@ public final class StudentWorkspaceView {
         }
         card.addView(header);
 
+        JSONObject student = request.optJSONObject("student");
+        if (student != null) {
+            String fullName = UiKit.optText(student, "fullName");
+            String studentNo = UiKit.optText(student, "studentNumber");
+            String prog = UiKit.optText(student, "programCode");
+            if (prog.isEmpty()) prog = UiKit.optText(student, "programName");
+            String year = UiKit.optText(student, "yearLevel");
+            String contact = UiKit.optText(student, "contactNumber");
+
+            StringBuilder info = new StringBuilder();
+            if (!fullName.isEmpty()) info.append("Name: ").append(fullName);
+            if (!studentNo.isEmpty()) {
+                if (info.length() > 0) info.append("\n");
+                info.append("ID No.: ").append(studentNo);
+            }
+            if (!prog.isEmpty() || !year.isEmpty()) {
+                if (info.length() > 0) info.append("\n");
+                info.append("Course / Year: ").append(prog);
+                if (!prog.isEmpty() && !year.isEmpty()) info.append(" · ");
+                info.append(year);
+            }
+            if (!contact.isEmpty()) {
+                if (info.length() > 0) info.append("\n");
+                info.append("Contact No.: ").append(contact);
+            }
+            if (info.length() > 0) {
+                LinearLayout infoBox = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
+                infoBox.addView(UiKit.text(ctx, info.toString(), 12, false, UiKit.TEXT_DARK));
+                card.addView(infoBox, UiKit.spaced(ctx, 0, 10, 0, 2));
+            }
+        }
+
         if (completion != null) {
             int approved = completion.optInt("mandatoryApproved", 0);
             int total = completion.optInt("mandatoryTotal", 0);

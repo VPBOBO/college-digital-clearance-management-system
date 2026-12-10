@@ -87,6 +87,8 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   full_name TEXT NOT NULL,
   program_id BIGINT NOT NULL REFERENCES programs(id),
   classification_id BIGINT REFERENCES student_classifications(id) ON DELETE RESTRICT,
+  year_level TEXT,
+  contact_number TEXT,
   is_active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
@@ -649,4 +651,7 @@ BEGIN
     ALTER COLUMN remark_required_on_reject_snapshot SET NOT NULL,
     ALTER COLUMN office_code_snapshot SET NOT NULL,
     ALTER COLUMN office_name_snapshot SET NOT NULL;
+  ALTER TABLE student_profiles
+    ADD COLUMN IF NOT EXISTS year_level TEXT,
+    ADD COLUMN IF NOT EXISTS contact_number TEXT;
 END $$;
