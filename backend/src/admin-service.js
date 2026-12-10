@@ -525,7 +525,7 @@ export const studentProfilesService = {
               sp.student_number, sp.full_name, sp.program_id,
               p.code AS program_code, p.name AS program_name,
               sp.classification_id, sc.code AS classification_code, sc.label AS classification_label,
-              sp.is_active
+              sp.year_level, sp.contact_number, sp.is_active
          FROM student_profiles sp
          JOIN user_accounts ua ON ua.id = sp.user_id
          JOIN programs p ON p.id = sp.program_id
@@ -546,12 +546,14 @@ export const studentProfilesService = {
     const fullName = reqText(body?.fullName ?? body?.full_name, 'fullName', 150);
     const programId = reqId(body?.programId ?? body?.program_id, 'programId');
     const classificationId = optId(body?.classificationId ?? body?.classification_id, 'classificationId') ?? null;
+    const yearLevel = optText(body?.yearLevel ?? body?.year_level, 'yearLevel', 50) ?? null;
+    const contactNumber = optText(body?.contactNumber ?? body?.contact_number, 'contactNumber', 50) ?? null;
     return withTx(pool, async (client) => {
       const res = await client.query(
-        `INSERT INTO student_profiles (user_id, student_number, full_name, program_id, classification_id, is_active)
-         VALUES ($1, $2, $3, $4, $5, TRUE)
-         RETURNING id, user_id, student_number, full_name, program_id, classification_id, is_active`,
-        [userId, studentNumber, fullName, programId, classificationId]
+        `INSERT INTO student_profiles (user_id, student_number, full_name, program_id, classification_id, year_level, contact_number, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
+         RETURNING id, user_id, student_number, full_name, program_id, classification_id, year_level, contact_number, is_active`,
+        [userId, studentNumber, fullName, programId, classificationId, yearLevel, contactNumber]
       );
       const row = {
         ...res.rows[0],
@@ -574,10 +576,14 @@ export const studentProfilesService = {
       ? reqId(body?.programId ?? body?.program_id, 'programId') : undefined;
     const classificationId = body?.classificationId !== undefined || body?.classification_id !== undefined
       ? optId(body?.classificationId ?? body?.classification_id, 'classificationId') : undefined;
+    const yearLevel = body?.yearLevel !== undefined || body?.year_level !== undefined
+      ? optText(body?.yearLevel ?? body?.year_level, 'yearLevel', 50) : undefined;
+    const contactNumber = body?.contactNumber !== undefined || body?.contact_number !== undefined
+      ? optText(body?.contactNumber ?? body?.contact_number, 'contactNumber', 50) : undefined;
     const isActive = optBool(body?.isActive ?? body?.is_active, 'isActive');
     return withTx(pool, async (client) => {
       const prev = await client.query(
-        'SELECT id, user_id, student_number, full_name, program_id, classification_id, is_active FROM student_profiles WHERE id = $1 FOR UPDATE',
+        'SELECT id, user_id, student_number, full_name, program_id, classification_id, year_level, contact_number, is_active FROM student_profiles WHERE id = $1 FOR UPDATE',
         [id]
       );
       if (prev.rowCount !== 1) throw new AppError(404, 'NOT_FOUND', 'Student profile was not found.');
@@ -590,15 +596,18 @@ export const studentProfilesService = {
       };
       const upd = await client.query(
         `UPDATE student_profiles
-            SET student_number = $2, full_name = $3, program_id = $4, classification_id = $5, is_active = $6
+            SET student_number = $2, full_name = $3, program_id = $4, classification_id = $5,
+                year_level = $6, contact_number = $7, is_active = $8
           WHERE id = $1
-          RETURNING id, user_id, student_number, full_name, program_id, classification_id, is_active`,
+          RETURNING id, user_id, student_number, full_name, program_id, classification_id, year_level, contact_number, is_active`,
         [
           id,
           studentNumber ?? before.student_number,
           fullName ?? before.full_name,
           programId ?? before.program_id,
           classificationId !== undefined ? classificationId : before.classification_id,
+          yearLevel !== undefined ? yearLevel : before.year_level,
+          contactNumber !== undefined ? contactNumber : before.contact_number,
           isActive ?? before.is_active
         ]
       );

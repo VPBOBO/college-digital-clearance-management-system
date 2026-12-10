@@ -7,7 +7,9 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
   const [editUserId, setEditUserId] = useState(null);
   const [editUser, setEditUser] = useState({ displayName: '', roleName: '', password: '' });
   const [staffForm, setStaffForm] = useState({ userId: '', officeId: '' });
-  const [spForm, setSpForm] = useState({ userId: '', studentNumber: '', fullName: '', programId: '', classificationId: '' });
+  const [spForm, setSpForm] = useState({ userId: '', studentNumber: '', fullName: '', programId: '', classificationId: '', yearLevel: '', contactNumber: '' });
+  const [editSpId, setEditSpId] = useState(null);
+  const [editSp, setEditSp] = useState({ studentNumber: '', fullName: '', programId: '', classificationId: '', yearLevel: '', contactNumber: '' });
 
   async function run(fn, msg) {
     setBusy(true);
@@ -164,10 +166,12 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
                   studentNumber: spForm.studentNumber,
                   fullName: spForm.fullName,
                   programId: Number(spForm.programId),
-                  classificationId: spForm.classificationId ? Number(spForm.classificationId) : null
+                  classificationId: spForm.classificationId ? Number(spForm.classificationId) : null,
+                  yearLevel: spForm.yearLevel || null,
+                  contactNumber: spForm.contactNumber || null
                 })
               });
-              setSpForm({ userId: '', studentNumber: '', fullName: '', programId: '', classificationId: '' });
+              setSpForm({ userId: '', studentNumber: '', fullName: '', programId: '', classificationId: '', yearLevel: '', contactNumber: '' });
             }, 'Student profile created.');
           }}>
             <select value={spForm.userId} onChange={(e) => setSpForm({ ...spForm, userId: e.target.value })} required>
@@ -184,25 +188,84 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
               <option value="">Classification (opt)</option>
               {data.studentClassifications.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.label}</option>)}
             </select>
+            <input placeholder="Year level (e.g. 3rd Year)" value={spForm.yearLevel} onChange={(e) => setSpForm({ ...spForm, yearLevel: e.target.value })} />
+            <input placeholder="Contact no. (opt)" value={spForm.contactNumber} onChange={(e) => setSpForm({ ...spForm, contactNumber: e.target.value })} />
             <button className="primary compact" disabled={busy}>Add profile</button>
           </form>
           <div className="table-scroll">
             <table className="admin-table">
-              <thead><tr><th>Student #</th><th>Name</th><th>Program</th><th>Status</th><th>Action</th></tr></thead>
+              <thead><tr><th>Student #</th><th>Name</th><th>Program</th><th>Year Level</th><th>Contact No.</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
                 {data.studentProfiles.map((sp) => (
                   <tr key={sp.id}>
-                    <td><code>{sp.student_number}</code></td>
-                    <td>{sp.full_name} <small className="muted">({sp.username})</small></td>
-                    <td>{sp.program_code} — {sp.program_name}</td>
-                    <td><span className={`status ${sp.is_active ? 'approved' : 'inactive'}`}>{sp.is_active ? 'Active' : 'Inactive'}</span></td>
                     <td>
-                      <button type="button" className={sp.is_active ? 'danger compact' : 'approve compact'} disabled={busy} onClick={() => run(async () => {
-                        if (sp.is_active) await api(`/api/admin/student-profiles/${sp.id}/deactivate`, { method: 'POST' });
-                        else await api(`/api/admin/student-profiles/${sp.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: true }) });
-                      }, 'Student profile updated.')}>
-                        {sp.is_active ? 'Deactivate' : 'Reactivate'}
-                      </button>
+                      {editSpId === sp.id
+                        ? <input value={editSp.studentNumber} onChange={(e) => setEditSp({ ...editSp, studentNumber: e.target.value })} />
+                        : <code>{sp.student_number}</code>}
+                    </td>
+                    <td>
+                      {editSpId === sp.id
+                        ? <input value={editSp.fullName} onChange={(e) => setEditSp({ ...editSp, fullName: e.target.value })} />
+                        : <>{sp.full_name} <small className="muted">({sp.username})</small></>}
+                    </td>
+                    <td>
+                      {editSpId === sp.id ? (
+                        <select value={editSp.programId} onChange={(e) => setEditSp({ ...editSp, programId: e.target.value })}>
+                          {data.programs.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.name}</option>)}
+                        </select>
+                      ) : `${sp.program_code} — ${sp.program_name}`}
+                    </td>
+                    <td>
+                      {editSpId === sp.id
+                        ? <input placeholder="Year level" value={editSp.yearLevel} onChange={(e) => setEditSp({ ...editSp, yearLevel: e.target.value })} />
+                        : (sp.year_level || <span className="muted">—</span>)}
+                    </td>
+                    <td>
+                      {editSpId === sp.id
+                        ? <input placeholder="Contact no." value={editSp.contactNumber} onChange={(e) => setEditSp({ ...editSp, contactNumber: e.target.value })} />
+                        : (sp.contact_number || <span className="muted">—</span>)}
+                    </td>
+                    <td><span className={`status ${sp.is_active ? 'approved' : 'inactive'}`}>{sp.is_active ? 'Active' : 'Inactive'}</span></td>
+                    <td className="actions-cell">
+                      {editSpId === sp.id ? (
+                        <>
+                          <button type="button" className="approve compact" disabled={busy} onClick={() => run(async () => {
+                            await api(`/api/admin/student-profiles/${sp.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({
+                                studentNumber: editSp.studentNumber,
+                                fullName: editSp.fullName,
+                                programId: Number(editSp.programId),
+                                classificationId: editSp.classificationId ? Number(editSp.classificationId) : null,
+                                yearLevel: editSp.yearLevel || null,
+                                contactNumber: editSp.contactNumber || null
+                              })
+                            });
+                            setEditSpId(null);
+                          }, 'Student profile updated.')}>Save</button>
+                          <button type="button" className="secondary compact" onClick={() => setEditSpId(null)}>Cancel</button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" className="secondary compact" onClick={() => {
+                            setEditSpId(sp.id);
+                            setEditSp({
+                              studentNumber: sp.student_number,
+                              fullName: sp.full_name,
+                              programId: String(sp.program_id),
+                              classificationId: sp.classification_id ? String(sp.classification_id) : '',
+                              yearLevel: sp.year_level ?? '',
+                              contactNumber: sp.contact_number ?? ''
+                            });
+                          }}>Edit</button>
+                          <button type="button" className={sp.is_active ? 'danger compact' : 'approve compact'} disabled={busy} onClick={() => run(async () => {
+                            if (sp.is_active) await api(`/api/admin/student-profiles/${sp.id}/deactivate`, { method: 'POST' });
+                            else await api(`/api/admin/student-profiles/${sp.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: true }) });
+                          }, 'Student profile updated.')}>
+                            {sp.is_active ? 'Deactivate' : 'Reactivate'}
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}

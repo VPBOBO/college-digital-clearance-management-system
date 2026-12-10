@@ -138,7 +138,23 @@ function StudentDashboard({ user }) {
         </dl>}
         <div className="progress-line"><span style={{width:`${request.completion.mandatoryTotal ? request.completion.mandatoryApproved/request.completion.mandatoryTotal*100 : 0}%`}} /></div>
         <p className="muted small-text">{request.completion.mandatoryApproved} of {request.completion.mandatoryTotal} mandatory requirements approved</p>
-        {request.requirements.map(item=><div className="student-item" key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`}><div><b>{item.requirementName}</b><small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}{item.responsibleParty?` · ${item.responsibilityType==='INSTRUCTOR'?'Instructor':'Office'}: ${item.responsibleParty}`:''}{item.decidedAt?` · ${new Date(item.decidedAt).toLocaleDateString()}`:''}</small>{item.instructions && <small className="instructions-note">{item.instructions}</small>}{item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}</div><span className={`status ${item.status.toLowerCase()}`}>{item.status}</span></div>)}
+        {request.requirements.map(item=>{
+          const needsStamp = /stamp/i.test(item.instructions || '');
+          const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
+          const statusKey = item.status.toLowerCase();
+          return <div className="student-item" key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`}>
+            <div>
+              <b>{item.requirementName}</b>
+              <small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}{item.responsibleParty?` · ${item.responsibilityType==='INSTRUCTOR'?'Instructor':'Office'}: ${item.responsibleParty}`:''}{item.decidedAt?` · ${new Date(item.decidedAt).toLocaleDateString()}`:''}</small>
+              {item.instructions && <small className="instructions-note">{item.instructions}</small>}
+              {item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}
+            </div>
+            <div className="item-signoff">
+              <span className="print-sign-line">{item.status==='Approved'?`${item.status} · ${signMode}`:signMode}</span>
+              <span className={`status ${statusKey}`}>{item.status==='Approved'&&needsStamp?'Cleared & Stamped':item.status}</span>
+            </div>
+          </div>;
+        })}
       </article>)}</section>
     </main>
   </>;
