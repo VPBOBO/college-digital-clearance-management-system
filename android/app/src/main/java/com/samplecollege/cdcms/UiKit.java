@@ -83,7 +83,7 @@ public final class UiKit {
     }
 
     public static TextView statusBadge(Context ctx, String status) {
-        if ("Approved".equals(status) || "Requirements Complete".equals(status)) {
+        if ("Approved".equals(status) || "Requirements Complete".equals(status) || "Cleared & Stamped".equals(status)) {
             return badge(ctx, status, APPROVE, APPROVE_BG);
         }
         if ("Rejected".equals(status) || "Needs Attention".equals(status)) {

@@ -148,9 +148,16 @@ public final class StudentWorkspaceView {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
+        String status = UiKit.optText(item, "status");
+        String instructions = UiKit.optText(item, "instructions");
+        boolean needsStamp = instructions.toLowerCase(java.util.Locale.US).contains("stamp");
+        boolean isApproved = "Approved".equalsIgnoreCase(status);
+        String signMode = needsStamp ? "Signature & Stamp" : "Signature";
+        String badgeLabel = (isApproved && needsStamp) ? "Cleared & Stamped" : status;
+
         TextView name = UiKit.text(ctx, UiKit.optText(item, "requirementName"), 15, true, UiKit.TEXT_DARK);
         top.addView(name, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
-        top.addView(UiKit.statusBadge(ctx, UiKit.optText(item, "status")));
+        top.addView(UiKit.statusBadge(ctx, badgeLabel));
         row.addView(top);
 
         String responsibilityType = UiKit.optText(item, "responsibilityType");
@@ -178,10 +185,23 @@ public final class StudentWorkspaceView {
             meta.append(party);
         }
         meta.append(" · ").append(kind);
-        metaRow.addView(UiKit.text(ctx, meta.toString(), 12, false, UiKit.TEXT_MUTED));
+        metaRow.addView(
+            UiKit.text(ctx, meta.toString(), 12, false, UiKit.TEXT_MUTED),
+            UiKit.weightSpaced(ctx, 0, 0, 0, 0, 1f)
+        );
         row.addView(metaRow, UiKit.spaced(ctx, 0, 6, 0, 0));
 
-        String instructions = UiKit.optText(item, "instructions");
+        String decidedAt = UiKit.optText(item, "decidedAt");
+        String decidedDate = decidedAt.length() >= 10 ? decidedAt.substring(0, 10) : decidedAt;
+        StringBuilder signoff = new StringBuilder();
+        signoff.append(isApproved ? "Signed (" + signMode + ")" : "Sign-off: " + signMode);
+        if (!decidedDate.isEmpty()) {
+            signoff.append(" · ").append(decidedDate);
+        }
+        row.addView(
+            UiKit.text(ctx, signoff.toString(), 12, false, isApproved ? UiKit.APPROVE : UiKit.TEXT_MUTED),
+            UiKit.spaced(ctx, 0, 4, 0, 0)
+        );
         if (!instructions.isEmpty()) {
             LinearLayout box = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
             box.addView(UiKit.text(ctx, "Instructions: " + instructions, 12, false, UiKit.TEXT_DARK));
