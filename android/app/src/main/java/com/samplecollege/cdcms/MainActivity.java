@@ -1,11 +1,11 @@
 package com.samplecollege.cdcms;
 
 import android.app.Activity;
-import android.graphics.Typeface;
 import android.os.Bundle;
-import android.view.View;
+import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -13,35 +13,41 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.net.CookieManager;
-import java.net.CookiePolicy;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.List;
-import java.util.Map;
 
-/** First-slice Android student client. Uses the same server-managed HttpOnly session cookie as the web client. */
+/**
+ * Multi-role CDCMS Android client.
+ * Routes signed-in users by backend-authoritative roles:
+ * Student, Administrative Office Personnel, Instructor / Faculty Member, and System Administrator.
+ */
 public class MainActivity extends Activity {
+    private static final String ROLE_STUDENT = "Student";
+    private static final String ROLE_OFFICE = "Administrative Office Personnel";
+    private static final String ROLE_INSTRUCTOR = "Instructor / Faculty Member";
+    private static final String ROLE_ADMIN = "System Administrator";
+
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private final CookieManager cookieManager = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
-    private LinearLayout content;
+    private final ApiClient api = new ApiClient();
+
     private EditText apiBaseInput;
     private EditText usernameInput;
     private EditText passwordInput;
-    private TextView messageView;
+    private TextView statusBanner;
+    private LinearLayout workspaceBody;
+
+    private JSONObject currentUser;
+    private List<String> availableRoles = new ArrayList<>();
+    private String activeRole;
+    private String staffFilter = "Pending";
+    private String lastUsername = "student-a";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        showLogin();
+        showLogin(null);
     }
 
     @Override
@@ -50,339 +56,291 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private void showLogin() {
+    private void showLogin(String initialNotice) {
         ScrollView scroll = new ScrollView(this);
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(30), dp(24), dp(30));
-        scroll.addView(content);
+        scroll.setBackgroundColor(UiKit.BG_PAGE);
+        scroll.setFillViewport(true);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(UiKit.dp(this, 20), UiKit.dp(this, 28), UiKit.dp(this, 20), UiKit.dp(this, 28));
+        scroll.addView(root);
         setContentView(scroll);
 
-        TextView brand = text("CDCMS", 13, true);
-        brand.setTextColor(0xff51718f);
-        content.addView(brand);
-        TextView title = text("Student clearance", 28, true);
-        title.setTextColor(0xff172e49);
-        LinearLayout.LayoutParams titleParams = params();
-        titleParams.topMargin = dp(8);
-        content.addView(title, titleParams);
-        TextView subtitle = text("Sign in to view your own assigned requirements and progress.", 14, false);
-        subtitle.setTextColor(0xff718196);
-        content.addView(subtitle, spaced(0, 8, 0, 22));
+        root.addView(UiKit.badge(this, "CDCMS MOBILE · ALL ROLES", UiKit.PRIMARY, UiKit.PRIMARY_SOFT), UiKit.wrapSpaced(this, 0, 0, 0, 10));
+        root.addView(UiKit.text(this, "Digital Clearance", 28, true, UiKit.TEXT_DARK));
+        root.addView(
+            UiKit.text(this, "Sign in as a Student, Office Reviewer, Instructor, or Administrator.", 14, false, UiKit.TEXT_MUTED),
+            UiKit.spaced(this, 0, 6, 0, 18)
+        );
 
-        label("API server URL");
-        apiBaseInput = input("http://localhost:3000");
-        content.addView(apiBaseInput, spaced(0, 5, 0, 14));
-        label("Username");
-        usernameInput = input("student-a");
-        content.addView(usernameInput, spaced(0, 5, 0, 14));
-        label("Password");
-        passwordInput = input("");
-        passwordInput.setInputType(129);
-        content.addView(passwordInput, spaced(0, 5, 0, 14));
+        LinearLayout card = UiKit.card(this);
 
-        Button signIn = button("Sign in");
-        content.addView(signIn, spaced(0, 12, 0, 10));
-        signIn.setOnClickListener(v -> signIn());
-        messageView = text("Physical phone (ADB reverse): http://localhost:3000. Emulator: http://10.0.2.2:3000.", 12, false);
-        messageView.setTextColor(0xff718196);
-        content.addView(messageView, spaced(0, 10, 0, 0));
+        card.addView(UiKit.text(this, "API server URL", 12, true, UiKit.TEXT_DARK));
+        apiBaseInput = UiKit.input(this, "http://localhost:3000", false);
+        apiBaseInput.setText(api.getBaseUrl());
+        card.addView(apiBaseInput, UiKit.spaced(this, 0, 6, 0, 8));
+
+        HorizontalScrollView presetScroll = new HorizontalScrollView(this);
+        presetScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout presets = new LinearLayout(this);
+        presets.setOrientation(LinearLayout.HORIZONTAL);
+        Button usbPreset = UiKit.chip(this, "USB / ADB (localhost)", false);
+        usbPreset.setOnClickListener(v -> apiBaseInput.setText("http://localhost:3000"));
+        Button emuPreset = UiKit.chip(this, "Emulator (10.0.2.2)", false);
+        emuPreset.setOnClickListener(v -> apiBaseInput.setText("http://10.0.2.2:3000"));
+        presets.addView(usbPreset, UiKit.wrapSpaced(this, 0, 0, 8, 0));
+        presets.addView(emuPreset, UiKit.wrapSpaced(this, 0, 0, 0, 0));
+        presetScroll.addView(presets);
+        card.addView(presetScroll, UiKit.spaced(this, 0, 0, 0, 14));
+
+        card.addView(UiKit.text(this, "Username", 12, true, UiKit.TEXT_DARK));
+        usernameInput = UiKit.input(this, "e.g. student-a, reviewer-a, instructor-a", false);
+        usernameInput.setText(lastUsername);
+        card.addView(usernameInput, UiKit.spaced(this, 0, 6, 0, 14));
+
+        card.addView(UiKit.text(this, "Password", 12, true, UiKit.TEXT_DARK));
+        passwordInput = UiKit.input(this, "Enter password", true);
+        card.addView(passwordInput, UiKit.spaced(this, 0, 6, 0, 18));
+
+        Button signInBtn = UiKit.button(this, "Sign in", UiKit.PRIMARY, 0xFFFFFFFF);
+        signInBtn.setOnClickListener(v -> handleSignIn());
+        card.addView(signInBtn);
+
+        statusBanner = UiKit.text(
+            this,
+            initialNotice == null ? "Sessions are kept in memory only and clear when you close the app." : initialNotice,
+            12,
+            false,
+            UiKit.TEXT_MUTED
+        );
+        card.addView(statusBanner, UiKit.spaced(this, 0, 12, 0, 0));
+        root.addView(card);
     }
 
-    private void signIn() {
-        final String base = normalizeBase(apiBaseInput.getText().toString());
+    private void handleSignIn() {
+        final String base = apiBaseInput.getText().toString().trim();
         final String username = usernameInput.getText().toString().trim();
         final String password = passwordInput.getText().toString();
 
-        if (username.isEmpty() || password.isEmpty()) {
-            message("Enter both username and password.");
+        if (base.isEmpty() || username.isEmpty() || password.isEmpty()) {
+            setStatus("Enter server URL, username, and password.", true);
             return;
         }
 
-        message("Signing in…");
+        lastUsername = username;
+        api.setBaseUrl(base);
+        setStatus("Signing in…", false);
 
         executor.execute(() -> {
-            String stage = "login request";
-
             try {
-                JSONObject payload = new JSONObject();
-                payload.put("username", username);
-                payload.put("password", password);
-
-                request(base, "POST", "/api/auth/login", payload);
-
-                stage = "session verification (/api/me)";
-
-                JSONObject me = request(base, "GET", "/api/me", null).getJSONObject("user");
-
-                JSONArray roles = me.getJSONArray("roles");
-                boolean isStudent = false;
-
-                for (int i = 0; i < roles.length(); i++) {
-                    if ("Student".equals(roles.getString(i))) isStudent = true;
+                JSONObject user = api.login(username, password);
+                List<String> roles = extractSupportedRoles(user.optJSONArray("roles"));
+                if (roles.isEmpty()) {
+                    api.logout();
+                    throw new Exception("No supported role is assigned to this account.");
                 }
-
-                if (!isStudent) {
-                    throw new Exception("This Android app is for Student accounts. Use the web portal for administrators, office reviewers, and instructors.");
-                }
-
-                stage = "loading student clearance";
-
-                JSONObject result = request(base, "GET", "/api/student/clearance-requests", null);
-
-                runOnUiThread(() -> showStudent(me, result, base));
-
+                runOnUiThread(() -> {
+                    currentUser = user;
+                    availableRoles = roles;
+                    activeRole = roles.get(0);
+                    staffFilter = "Pending";
+                    showWorkspaceShell();
+                    loadActiveRoleData();
+                });
             } catch (Exception e) {
-                String failedStage = stage;
-
-                runOnUiThread(() -> message("Sign-in failed: " + failedStage + ": " + safeMessage(e)));
+                runOnUiThread(() -> setStatus("Sign-in failed: " + ApiClient.safeMessage(e), true));
             }
         });
     }
 
-    private void showStudent(JSONObject user, JSONObject result, String base) {
+    private List<String> extractSupportedRoles(JSONArray rolesJson) {
+        List<String> found = new ArrayList<>();
+        if (rolesJson == null) return found;
+        String[] order = { ROLE_STUDENT, ROLE_OFFICE, ROLE_INSTRUCTOR, ROLE_ADMIN };
+        for (String candidate : order) {
+            for (int i = 0; i < rolesJson.length(); i++) {
+                if (candidate.equals(rolesJson.optString(i))) {
+                    found.add(candidate);
+                    break;
+                }
+            }
+        }
+        return found;
+    }
+
+    private String shortRoleLabel(String role) {
+        if (ROLE_STUDENT.equals(role)) return "Student";
+        if (ROLE_OFFICE.equals(role)) return "Office Reviewer";
+        if (ROLE_INSTRUCTOR.equals(role)) return "Instructor";
+        if (ROLE_ADMIN.equals(role)) return "Admin";
+        return role;
+    }
+
+    private String workspaceHeading(String role) {
+        if (ROLE_STUDENT.equals(role)) return "My clearance";
+        if (ROLE_OFFICE.equals(role)) return StaffReviewView.Mode.OFFICE.title;
+        if (ROLE_INSTRUCTOR.equals(role)) return StaffReviewView.Mode.INSTRUCTOR.title;
+        return "System overview";
+    }
+
+    private void showWorkspaceShell() {
         ScrollView scroll = new ScrollView(this);
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(24), dp(20), dp(30));
-        scroll.addView(content);
+        scroll.setBackgroundColor(UiKit.BG_PAGE);
+        scroll.setFillViewport(true);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 20), UiKit.dp(this, 16), UiKit.dp(this, 28));
+        scroll.addView(root);
         setContentView(scroll);
 
-        TextView eyebrow = text("SAMPLE COLLEGE · STUDENT VIEW", 10, true);
-        eyebrow.setTextColor(0xff68809a);
-        content.addView(eyebrow);
-        TextView title = text("My clearance", 28, true);
-        title.setTextColor(0xff172e49);
-        content.addView(title, spaced(0, 8, 0, 4));
-        content.addView(text(user.optString("displayName", "Student"), 14, false), spaced(0, 0, 0, 12));
+        // Top header bar
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        topRow.addView(
+            UiKit.badge(this, shortRoleLabel(activeRole).toUpperCase(), UiKit.PRIMARY, UiKit.PRIMARY_SOFT),
+            UiKit.wrapSpaced(this, 0, 0, 8, 0)
+        );
+        topRow.addView(
+            UiKit.text(this, currentUser.optString("displayName", lastUsername), 13, true, UiKit.TEXT_MUTED),
+            UiKit.weightSpaced(this, 0, 0, 0, 0, 1f)
+        );
+        root.addView(topRow);
+
+        root.addView(
+            UiKit.text(this, workspaceHeading(activeRole), 26, true, UiKit.TEXT_DARK),
+            UiKit.spaced(this, 0, 6, 0, 10)
+        );
+
+        // Role switcher when an account has 2+ roles
+        if (availableRoles.size() > 1) {
+            HorizontalScrollView roleScroll = new HorizontalScrollView(this);
+            roleScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout roleRow = new LinearLayout(this);
+            roleRow.setOrientation(LinearLayout.HORIZONTAL);
+            for (final String role : availableRoles) {
+                Button chip = UiKit.chip(this, shortRoleLabel(role), role.equals(activeRole));
+                chip.setOnClickListener(v -> {
+                    if (!role.equals(activeRole)) {
+                        activeRole = role;
+                        staffFilter = "Pending";
+                        showWorkspaceShell();
+                        loadActiveRoleData();
+                    }
+                });
+                roleRow.addView(chip, UiKit.wrapSpaced(this, 0, 0, 8, 0));
+            }
+            roleScroll.addView(roleRow);
+            root.addView(roleScroll, UiKit.spaced(this, 0, 0, 0, 10));
+        }
+
+        // Action bar
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button refresh = button("Refresh");
-        Button logout = button("Sign out");
-        actions.addView(refresh, new LinearLayout.LayoutParams(0, dp(46), 1));
-        actions.addView(logout, spacedWeight(10, 0, 0, 0, 1));
-        content.addView(actions, spaced(0, 6, 0, 8));
-        messageView = text("", 12, false);
-        messageView.setTextColor(0xff718196);
-        content.addView(messageView, spaced(0, 0, 0, 10));
-        refresh.setOnClickListener(v -> loadStudent(base, user));
-        logout.setOnClickListener(v -> {
+        Button refreshBtn = UiKit.button(this, "Refresh", UiKit.PRIMARY, 0xFFFFFFFF);
+        Button signOutBtn = UiKit.button(this, "Sign out", UiKit.BG_CARD, UiKit.TEXT_DARK);
+        actions.addView(refreshBtn, UiKit.weightSpaced(this, 0, 0, 6, 0, 1f));
+        actions.addView(signOutBtn, UiKit.weightSpaced(this, 6, 0, 0, 0, 1f));
+        root.addView(actions, UiKit.spaced(this, 0, 0, 0, 8));
+
+        refreshBtn.setOnClickListener(v -> loadActiveRoleData());
+        signOutBtn.setOnClickListener(v -> {
+            setStatus("Signing out…", false);
             executor.execute(() -> {
-                try { request(base, "POST", "/api/auth/logout", new JSONObject()); } catch (Exception ignored) {}
-                cookieManager.getCookieStore().removeAll();
-                runOnUiThread(this::showLogin);
+                api.logout();
+                runOnUiThread(() -> {
+                    currentUser = null;
+                    showLogin("Signed out. In-memory session cleared.");
+                });
             });
         });
 
-        JSONArray requests = result.optJSONArray("requests");
-        if (requests == null || requests.length() == 0) {
-            content.addView(text("No clearance request found. Ask the administrator to assign a clearance template.", 14, false), spaced(0, 15, 0, 0));
-        } else {
-            for (int i = 0; i < requests.length(); i++) {
-                JSONObject request = requests.optJSONObject(i);
-                if (request != null) renderRequest(request);
-            }
-        }
+        statusBanner = UiKit.text(this, "", 12, false, UiKit.TEXT_MUTED);
+        root.addView(statusBanner, UiKit.spaced(this, 2, 0, 0, 10));
+
+        workspaceBody = new LinearLayout(this);
+        workspaceBody.setOrientation(LinearLayout.VERTICAL);
+        root.addView(workspaceBody, UiKit.spaced(this, 0, 0, 0, 0));
     }
 
-    private void loadStudent(String base, JSONObject user) {
-        message("Refreshing clearance…");
+    private void loadActiveRoleData() {
+        setStatus("Loading " + shortRoleLabel(activeRole).toLowerCase() + " workspace…", false);
+        final String role = activeRole;
+        final String filter = staffFilter;
+
         executor.execute(() -> {
             try {
-                JSONObject result = request(base, "GET", "/api/student/clearance-requests", null);
-                runOnUiThread(() -> showStudent(user, result, base));
+                if (ROLE_STUDENT.equals(role)) {
+                    JSONObject data = api.getStudentClearances();
+                    runOnUiThread(() -> {
+                        setStatus("", false);
+                        StudentWorkspaceView.render(this, workspaceBody, data);
+                    });
+                } else if (ROLE_OFFICE.equals(role) || ROLE_INSTRUCTOR.equals(role)) {
+                    final StaffReviewView.Mode mode = ROLE_OFFICE.equals(role)
+                        ? StaffReviewView.Mode.OFFICE
+                        : StaffReviewView.Mode.INSTRUCTOR;
+                    JSONObject data = api.getReviewItems(mode.endpointBase, filter);
+                    runOnUiThread(() -> {
+                        setStatus("", false);
+                        StaffReviewView.render(this, workspaceBody, mode, filter, data, new StaffReviewView.Actions() {
+                            @Override
+                            public void onFilterChanged(String status) {
+                                staffFilter = status;
+                                loadActiveRoleData();
+                            }
+
+                            @Override
+                            public void onSubmitDecision(String recordId, String decision, String remark) {
+                                submitStaffDecision(mode, recordId, decision, remark);
+                            }
+                        });
+                    });
+                } else if (ROLE_ADMIN.equals(role)) {
+                    JSONObject summary = api.getAdminOverview();
+                    runOnUiThread(() -> {
+                        setStatus("", false);
+                        AdminOverviewView.render(this, workspaceBody, summary, api.getBaseUrl());
+                    });
+                }
             } catch (Exception e) {
-                runOnUiThread(() -> message("Refresh failed: " + safeMessage(e)));
+                runOnUiThread(() -> setStatus("Could not load data: " + ApiClient.safeMessage(e), true));
             }
         });
     }
 
-    private void renderRequest(JSONObject request) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.setBackgroundColor(0xfff0f4f8);
-        LinearLayout.LayoutParams cardParams = spaced(0, 0, 0, 16);
-        content.addView(card, cardParams);
-        String requestId = request.optString("requestId");
-        TextView heading = text("Clearance #" + requestId, 19, true);
-        heading.setTextColor(0xff1d3c5d);
-        card.addView(heading);
-        card.addView(text(request.optString("academicPeriod"), 12, false), spaced(0, 4, 0, 10));
-        JSONObject completion = request.optJSONObject("completion");
-        if (completion != null) {
-            card.addView(text(completion.optString("displayLabel") + " · " + completion.optInt("mandatoryApproved") + "/" + completion.optInt("mandatoryTotal") + " mandatory approved", 13, true));
-        }
-        JSONArray items = request.optJSONArray("requirements");
-        if (items != null) {
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
-                View divider = new View(this);
-                divider.setBackgroundColor(0xffdce5ed);
-                card.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
-                String reqCode = optText(item, "requirementCode");
-                String responsibilityType = optText(item, "responsibilityType");
-                String responsibleParty = optText(item, "responsibleParty");
-                String rolePrefix = "INSTRUCTOR".equals(responsibilityType) ? "Instructor" : "Office";
+    private void submitStaffDecision(StaffReviewView.Mode mode, String recordId, String decision, String remark) {
+        setStatus("Submitting " + decision.toLowerCase() + " decision…", false);
+        executor.execute(() -> {
+            try {
+                api.submitDecision(mode.endpointBase, recordId, decision, remark);
+                JSONObject refreshed = api.getReviewItems(mode.endpointBase, staffFilter);
+                runOnUiThread(() -> {
+                    setStatus("Decision saved: " + decision + ".", false);
+                    StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, new StaffReviewView.Actions() {
+                        @Override
+                        public void onFilterChanged(String status) {
+                            staffFilter = status;
+                            loadActiveRoleData();
+                        }
 
-                TextView name = text(item.optString("requirementName"), 14, true);
-                name.setTextColor(0xff28435e);
-                card.addView(name, spaced(0, 11, 0, 2));
-
-                StringBuilder meta = new StringBuilder();
-                if (!reqCode.isEmpty()) meta.append(reqCode);
-                if (!responsibleParty.isEmpty()) {
-                    if (meta.length() > 0) meta.append(" · ");
-                    meta.append(rolePrefix).append(": ").append(responsibleParty);
-                }
-                if (meta.length() > 0) {
-                    TextView metaView = text(meta.toString(), 12, false);
-                    metaView.setTextColor(0xff5a6f84);
-                    card.addView(metaView, spaced(0, 0, 0, 3));
-                }
-
-                String kind = item.optBoolean("isMandatory") ? "Mandatory" : "Optional";
-                TextView status = text(kind + " · " + item.optString("status"), 12, true);
-                status.setTextColor(statusColor(item.optString("status")));
-                card.addView(status, spaced(0, 0, 0, 2));
-
-                String instructions = optText(item, "instructions");
-                if (!instructions.isEmpty()) {
-                    TextView instructionsView = text("Instructions: " + instructions, 12, false);
-                    instructionsView.setTextColor(0xff496176);
-                    card.addView(instructionsView, spaced(0, 3, 0, 0));
-                }
-
-                String remark = optText(item, "remark");
-                if (!remark.isEmpty()) {
-                    TextView remarkView = text("Reviewer remark: " + remark, 12, false);
-                    remarkView.setTextColor(0xff7a2e2e);
-                    card.addView(remarkView, spaced(0, 4, 0, 0));
-                }
+                        @Override
+                        public void onSubmitDecision(String id, String dec, String rem) {
+                            submitStaffDecision(mode, id, dec, rem);
+                        }
+                    });
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> setStatus("Decision failed: " + ApiClient.safeMessage(e), true));
             }
-        }
+        });
     }
 
-    private int statusColor(String status) {
-        if ("Approved".equals(status)) return 0xff197044;
-        if ("Rejected".equals(status)) return 0xffa33a3a;
-        return 0xff926300;
-    }
-
-    private JSONObject request(String base, String method, String path, JSONObject body) throws Exception {
-        URL url = new URL(base + path);
-        URI uri = url.toURI();
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-
-        connection.setRequestMethod(method);
-        connection.setConnectTimeout(8000);
-        connection.setReadTimeout(12000);
-        connection.setRequestProperty("Accept", "application/json");
-
-        // Attach cookies previously received from this server.
-        Map<String, List<String>> cookieHeaders =
-            cookieManager.get(uri, connection.getRequestProperties());
-
-        for (Map.Entry<String, List<String>> header : cookieHeaders.entrySet()) {
-            StringBuilder value = new StringBuilder();
-
-            for (String part : header.getValue()) {
-                if (value.length() > 0) value.append("; ");
-                value.append(part);
-            }
-
-            if (value.length() > 0) {
-                connection.setRequestProperty(header.getKey(), value.toString());
-            }
-        }
-
-        if (body != null) {
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-
-            try (OutputStream out = connection.getOutputStream()) {
-                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
-            }
-        }
-
-        int status = connection.getResponseCode();
-
-        // Store cookies returned by the server, including the login session.
-        cookieManager.put(uri, connection.getHeaderFields());
-
-        InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
-        StringBuilder text = new StringBuilder();
-        if (stream != null) {
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) text.append(line);
-            }
-        }
-        connection.disconnect();
-        JSONObject json = text.length() == 0 ? new JSONObject() : new JSONObject(text.toString());
-        if (status < 200 || status >= 300) {
-            JSONObject error = json.optJSONObject("error");
-            throw new Exception(error == null ? "HTTP " + status : error.optString("message", "HTTP " + status));
-        }
-        return json;
-    }
-
-    private String optText(JSONObject object, String key) {
-        if (object == null || object.isNull(key)) return "";
-        String value = object.optString(key, "").trim();
-        return "null".equalsIgnoreCase(value) ? "" : value;
-    }
-
-    private String normalizeBase(String value) {
-        String base = value == null ? "" : value.trim();
-        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        return base;
-    }
-
-    private String safeMessage(Exception error) {
-        String message = error.getMessage();
-        return message == null ? "Request could not be completed." : message;
-    }
-
-    private void message(String value) {
-        if (messageView != null) messageView.setText(value);
-    }
-
-    private TextView text(String value, int size, boolean bold) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return view;
-    }
-
-    private void label(String value) {
-        TextView label = text(value, 12, true);
-        label.setTextColor(0xff496176);
-        content.addView(label);
-    }
-
-    private EditText input(String value) {
-        EditText edit = new EditText(this);
-        edit.setSingleLine(true);
-        edit.setText(value);
-        edit.setTextSize(14);
-        return edit;
-    }
-
-    private Button button(String value) {
-        Button button = new Button(this);
-        button.setText(value);
-        return button;
-    }
-
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-    private LinearLayout.LayoutParams params() { return new LinearLayout.LayoutParams(-1, -2); }
-    private LinearLayout.LayoutParams spaced(int left, int top, int right, int bottom) {
-        LinearLayout.LayoutParams p = params(); p.setMargins(dp(left),dp(top),dp(right),dp(bottom)); return p;
-    }
-    private LinearLayout.LayoutParams spacedWeight(int left, int top, int right, int bottom, float weight) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,dp(46),weight);p.setMargins(dp(left),dp(top),dp(right),dp(bottom));return p;
+    private void setStatus(String message, boolean isError) {
+        if (statusBanner == null) return;
+        statusBanner.setText(message == null ? "" : message);
+        statusBanner.setTextColor(isError ? UiKit.REJECT : UiKit.TEXT_MUTED);
     }
 }

@@ -1,0 +1,261 @@
+package com.samplecollege.cdcms;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Reusable review workspace shared by both Office Reviewers (/api/staff/review-items)
+ * and Instructors (/api/instructor/review-items). Remarks are always optional.
+ */
+public final class StaffReviewView {
+    public enum Mode {
+        OFFICE("OFFICE REVIEWER", "Office review queue", "/api/staff/review-items", "office_name", "Office"),
+        INSTRUCTOR("INSTRUCTOR", "Instructor review queue", "/api/instructor/review-items", "instructor_name", "Instructor");
+
+        public final String badgeLabel;
+        public final String title;
+        public final String endpointBase;
+        public final String ownerField;
+        public final String ownerPrefix;
+
+        Mode(String badgeLabel, String title, String endpointBase, String ownerField, String ownerPrefix) {
+            this.badgeLabel = badgeLabel;
+            this.title = title;
+            this.endpointBase = endpointBase;
+            this.ownerField = ownerField;
+            this.ownerPrefix = ownerPrefix;
+        }
+    }
+
+    public interface Actions {
+        void onFilterChanged(String status);
+        void onSubmitDecision(String recordId, String decision, String remark);
+    }
+
+    private static final String[] FILTERS = { "Pending", "Approved", "Rejected", "All" };
+    private static final String[] QUICK_REMARKS = {
+        "Incomplete requirements",
+        "Missing submission",
+        "Pending verification",
+        "Please coordinate with reviewer"
+    };
+
+    private StaffReviewView() {}
+
+    public static void render(
+        Context ctx,
+        LinearLayout container,
+        Mode mode,
+        String activeFilter,
+        JSONObject payload,
+        Actions actions
+    ) {
+        container.removeAllViews();
+
+        // Filter chips bar
+        HorizontalScrollView filterScroll = new HorizontalScrollView(ctx);
+        filterScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout filterRow = new LinearLayout(ctx);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (String status : FILTERS) {
+            boolean selected = status.equals(activeFilter);
+            Button chip = UiKit.chip(ctx, status, selected);
+            chip.setOnClickListener(v -> actions.onFilterChanged(status));
+            filterRow.addView(chip, UiKit.wrapSpaced(ctx, 0, 0, 8, 0));
+        }
+        filterScroll.addView(filterRow);
+        container.addView(filterScroll, UiKit.spaced(ctx, 0, 0, 0, 10));
+
+        // Optional search input for quick queue lookup
+        EditText searchInput = UiKit.input(ctx, "Search student name, ID, or code…", false);
+        container.addView(searchInput, UiKit.spaced(ctx, 0, 0, 0, 10));
+
+        TextView countView = UiKit.text(ctx, "", 12, true, UiKit.TEXT_MUTED);
+        container.addView(countView, UiKit.spaced(ctx, 2, 0, 0, 10));
+
+        LinearLayout listHolder = new LinearLayout(ctx);
+        listHolder.setOrientation(LinearLayout.VERTICAL);
+        container.addView(listHolder, UiKit.spaced(ctx, 0, 0, 0, 0));
+
+        List<JSONObject> allItems = new ArrayList<>();
+        JSONArray items = payload == null ? null : payload.optJSONArray("items");
+        if (items != null) {
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item != null) allItems.add(item);
+            }
+        }
+
+        Runnable renderFiltered = () -> {
+            String q = searchInput.getText().toString().trim().toLowerCase(Locale.US);
+            listHolder.removeAllViews();
+            int shown = 0;
+            for (JSONObject item : allItems) {
+                if (!matchesQuery(item, q)) continue;
+                listHolder.addView(buildItemCard(ctx, mode, item, actions), UiKit.spaced(ctx, 0, 0, 0, 12));
+                shown++;
+            }
+            countView.setText(shown + " item" + (shown == 1 ? "" : "s") + " (" + activeFilter + ")");
+            if (shown == 0) {
+                LinearLayout empty = UiKit.card(ctx);
+                empty.addView(UiKit.text(ctx, "No matching review items", 15, true, UiKit.TEXT_DARK));
+                empty.addView(
+                    UiKit.text(ctx, q.isEmpty() ? "Queue is clear for the " + activeFilter + " filter." : "Try clearing the search box or switching status filters.", 13, false, UiKit.TEXT_MUTED),
+                    UiKit.spaced(ctx, 0, 4, 0, 0)
+                );
+                listHolder.addView(empty, UiKit.spaced(ctx, 0, 2, 0, 8));
+            }
+        };
+
+        renderFiltered.run();
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) { renderFiltered.run(); }
+        });
+    }
+
+    private static boolean matchesQuery(JSONObject item, String query) {
+        if (query.isEmpty()) return true;
+        String haystack = (
+            UiKit.optText(item, "student_name") + " " +
+            UiKit.optText(item, "student_number") + " " +
+            UiKit.optText(item, "requirement_code") + " " +
+            UiKit.optText(item, "requirement_name") + " " +
+            UiKit.optText(item, "program_name")
+        ).toLowerCase(Locale.US);
+        return haystack.contains(query);
+    }
+
+    private static LinearLayout buildItemCard(Context ctx, Mode mode, JSONObject item, Actions actions) {
+        LinearLayout card = UiKit.card(ctx);
+
+        final String recordId = UiKit.optText(item, "record_id");
+        final String code = UiKit.optText(item, "requirement_code");
+        final String reqName = UiKit.optText(item, "requirement_name");
+        final String studentName = UiKit.optText(item, "student_name");
+        final String studentNumber = UiKit.optText(item, "student_number");
+        final String programName = UiKit.optText(item, "program_name");
+        final String status = UiKit.optText(item, "status");
+        final String owner = UiKit.optText(item, mode.ownerField);
+        final String period = UiKit.optText(item, "academic_period");
+        final String instructions = UiKit.optText(item, "requirement_instructions");
+        final String latestRemark = UiKit.optText(item, "latest_remark");
+        final boolean mandatory = item.optBoolean("is_mandatory", true);
+
+        LinearLayout top = new LinearLayout(ctx);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout titleCol = new LinearLayout(ctx);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        if (!code.isEmpty()) {
+            titleCol.addView(UiKit.text(ctx, code + (mandatory ? " · Mandatory" : " · Optional"), 11, true, UiKit.PRIMARY));
+        }
+        titleCol.addView(UiKit.text(ctx, reqName, 16, true, UiKit.TEXT_DARK), UiKit.spaced(ctx, 0, 2, 0, 0));
+        top.addView(titleCol, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
+        top.addView(UiKit.statusBadge(ctx, status));
+        card.addView(top);
+
+        // Student metadata
+        LinearLayout studentBox = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
+        studentBox.addView(UiKit.text(ctx, studentName, 14, true, UiKit.TEXT_DARK));
+        StringBuilder sub = new StringBuilder(studentNumber);
+        if (!programName.isEmpty()) sub.append(" · ").append(programName);
+        if (!owner.isEmpty()) sub.append("\n").append(mode.ownerPrefix).append(": ").append(owner);
+        if (!period.isEmpty()) sub.append(" · ").append(period);
+        studentBox.addView(UiKit.text(ctx, sub.toString(), 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 2, 0, 0));
+        card.addView(studentBox, UiKit.spaced(ctx, 0, 10, 0, 0));
+
+        if (!instructions.isEmpty()) {
+            card.addView(UiKit.text(ctx, "Instructions: " + instructions, 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 8, 0, 0));
+        }
+
+        if (!latestRemark.isEmpty()) {
+            card.addView(UiKit.text(ctx, "Recorded remark: " + latestRemark, 12, true, UiKit.REJECT), UiKit.spaced(ctx, 0, 6, 0, 0));
+        }
+
+        if ("Pending".equals(status)) {
+            LinearLayout primaryRow = new LinearLayout(ctx);
+            primaryRow.setOrientation(LinearLayout.HORIZONTAL);
+
+            Button approveBtn = UiKit.button(ctx, "Approve", UiKit.APPROVE, 0xFFFFFFFF);
+            Button rejectBtn = UiKit.button(ctx, "Reject", UiKit.BG_CARD, UiKit.REJECT);
+            primaryRow.addView(approveBtn, UiKit.weightSpaced(ctx, 0, 0, 6, 0, 1f));
+            primaryRow.addView(rejectBtn, UiKit.weightSpaced(ctx, 6, 0, 0, 0, 1f));
+            card.addView(primaryRow, UiKit.spaced(ctx, 0, 12, 0, 0));
+
+            // Expandable optional-remark rejection panel
+            LinearLayout rejectPanel = UiKit.callout(ctx, 0xFFFCF6F6, 0xFFF1C6C6);
+            rejectPanel.setVisibility(View.GONE);
+            rejectPanel.addView(UiKit.text(ctx, "Remark (optional)", 12, true, UiKit.TEXT_DARK));
+
+            final EditText remarkInput = UiKit.multilineInput(ctx, "Leave blank or tap a quick note…");
+
+            HorizontalScrollView chipScroll = new HorizontalScrollView(ctx);
+            chipScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout chipRow = new LinearLayout(ctx);
+            chipRow.setOrientation(LinearLayout.HORIZONTAL);
+            for (final String preset : QUICK_REMARKS) {
+                Button chip = UiKit.chip(ctx, preset, false);
+                chip.setOnClickListener(v -> {
+                    String current = remarkInput.getText().toString().trim();
+                    remarkInput.setText(preset.equals(current) ? "" : preset);
+                    remarkInput.setSelection(remarkInput.getText().length());
+                });
+                chipRow.addView(chip, UiKit.wrapSpaced(ctx, 0, 0, 6, 0));
+            }
+            chipScroll.addView(chipRow);
+            rejectPanel.addView(chipScroll, UiKit.spaced(ctx, 0, 6, 0, 8));
+            rejectPanel.addView(remarkInput, UiKit.spaced(ctx, 0, 0, 0, 10));
+
+            LinearLayout confirmRow = new LinearLayout(ctx);
+            confirmRow.setOrientation(LinearLayout.HORIZONTAL);
+            Button confirmRejectBtn = UiKit.button(ctx, "Confirm Reject", UiKit.REJECT, 0xFFFFFFFF);
+            Button cancelRejectBtn = UiKit.button(ctx, "Cancel", UiKit.BG_CARD, UiKit.TEXT_DARK);
+            confirmRow.addView(confirmRejectBtn, UiKit.weightSpaced(ctx, 0, 0, 6, 0, 1f));
+            confirmRow.addView(cancelRejectBtn, UiKit.weightSpaced(ctx, 6, 0, 0, 0, 1f));
+            rejectPanel.addView(confirmRow);
+            card.addView(rejectPanel, UiKit.spaced(ctx, 0, 10, 0, 0));
+
+            approveBtn.setOnClickListener(v -> new AlertDialog.Builder(ctx)
+                .setTitle("Approve requirement?")
+                .setMessage("Approve " + code + " for " + studentName + "? Decisions cannot be undone.")
+                .setPositiveButton("Approve", (dialog, which) -> actions.onSubmitDecision(recordId, "Approved", null))
+                .setNegativeButton("Cancel", null)
+                .show());
+
+            rejectBtn.setOnClickListener(v -> {
+                primaryRow.setVisibility(View.GONE);
+                rejectPanel.setVisibility(View.VISIBLE);
+            });
+
+            cancelRejectBtn.setOnClickListener(v -> {
+                rejectPanel.setVisibility(View.GONE);
+                primaryRow.setVisibility(View.VISIBLE);
+            });
+
+            confirmRejectBtn.setOnClickListener(v ->
+                actions.onSubmitDecision(recordId, "Rejected", remarkInput.getText().toString())
+            );
+        }
+
+        return card;
+    }
+}

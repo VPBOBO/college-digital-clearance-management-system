@@ -11,8 +11,8 @@
 CDCMS enforces a **backend-authoritative** architecture across three independent projects (`TD-013`, `TD-014`):
 
 - **Web Portal (`web/` — React 19 + Vite 8):** Role-routed interface for System Administrator (`P3`), Administrative Office Personnel, Instructor (`P4`), and Student views. Communicates via HTTP JSON + `HttpOnly` session cookies.
-- **Student Android App (`android/` — Java + AndroidX + OkHttp):** Student-only mobile client with in-memory `SessionCookieJar`, non-student role gating, unified rendering of `OFFICE` and `INSTRUCTOR` requirements, instructions, remarks, and backend-computed completion status.
-- **Backend API (`backend/` — Node.js + Express 5 + Argon2id):** Owns authentication, session cookies (`TD-R01`), server-side RBAC, TD-R09 assignment-time snapshots, rejection remark-policy validation, and unified completion calculation (`DA-11`).
+- **Multi-Role Android App (`android/` — Java 17 + Android SDK, zero external deps, v0.4.0):** Role-aware mobile client with in-memory `CookieManager` (`TD-R01`) supporting Student clearance tracking, one shared Office Reviewer / Instructor review queue (with status filters, search, and optional quick-remark chips), and an Admin system overview with Web Portal handoff.
+- **Backend API (`backend/` — Node.js + Express 5 + Argon2id):** Owns authentication, session cookies (`TD-R01`), server-side RBAC, TD-R09 assignment-time snapshots, optional remark validation (≤1000 chars), and unified completion calculation (`DA-11`).
 - **PostgreSQL 18 Database:** Stores configurable catalogs, templates, snapshotted student clearance records, and trigger-protected append-only history and admin audit tables via parameterized SQL (`pg`).
 
 ### Key Architectural Guarantees (Defense Talking Points)
@@ -30,7 +30,7 @@ CDCMS enforces a **backend-authoritative** architecture across three independent
 | `POST /api/auth/login` / `POST /api/auth/logout` | Public / Authenticated | Authenticates username + Argon2id password, sets `HttpOnly` `SameSite=Lax` session cookie, or revokes active session. |
 | `GET /api/me` | Authenticated | Returns active user profile, role array, and office assignments (used by Web and Android on launch). |
 | `GET/POST/PATCH /api/admin/*` | `System Administrator` | Manages users, roles, office memberships, academic catalogs, offices, student profiles, requirements, templates, instructor-student assignments, clearance generation, and `GET /api/admin/audit-events`. |
-| `GET /api/staff/review-items` & `POST /api/staff/review-items/:id/decision` | `Administrative Office Personnel` | Lists clearance items scoped to the reviewer's assigned office(s) and records `Approved` or `Rejected` decisions with remark-policy validation. |
+| `GET /api/staff/review-items` & `POST /api/staff/review-items/:id/decision` | `Administrative Office Personnel` | Lists clearance items scoped to the reviewer's assigned office(s) and records `Approved` or `Rejected` decisions with optional remarks. |
 | `GET /api/instructor/review-items` & `POST /api/instructor/review-items/:id/decision` | `Instructor / Faculty Member` | Lists clearance items scoped strictly to the signed-in instructor (`IR-002`) and records `Approved` or `Rejected` decisions. |
 | `GET /api/student/clearance-requests` & `GET /api/student/clearance-requests/:id` | `Student` | Returns the student's own clearance requests, unified `OFFICE` + `INSTRUCTOR` requirement list, instructions, remarks, and backend-computed `completion` object. |
 
@@ -83,7 +83,7 @@ Run from `backend/` on your local machine (never on a production database). Pass
    - Show the catalogs, clearance templates, instructor-to-student assignments (P4 demo boundary), and clearance generation.
    - Show the **Audit Log** tab, highlighting redacted secret handling and append-only event records.
 4. **Office Reviewer & Instructor Processing (3 min):**
-   - Sign in as `reviewer-a` (`test123`), filter by `Pending`, demonstrate remark validation on rejection (if configured `REQUIRED`), and approve `student-a`'s office item. Show that `reviewer-a` cannot see Office B or instructor items.
+   - Sign in as `reviewer-a` (`test123`) on Web or Android, filter by `Pending`, show optional rejection remarks (blank or one-tap quick-remark chip), and approve `student-a`'s office item. Show that `reviewer-a` cannot see Office B or instructor items.
    - Sign in as `instructor-a` (`test123`), show `IR-002` student scoping, and approve `student-a`'s instructor item. Show that re-submitting a decision on an already-processed item is blocked (`409`).
 5. **Live Student Completion Update & Verification Summary (2 min):**
    - Sign back in as `student-a` on Web (and tap **Refresh** on Android).
@@ -96,7 +96,7 @@ Run from `backend/` on your local machine (never on a production database). Pass
 
 - **Backend & Database Presenter:** Explains Express 5 session cookies (`TD-R01`), Argon2id password hashing (`MAC-003`), server-side RBAC (`MAC-002`/`MAC-010`), TD-R09 assignment snapshots, PostgreSQL append-only triggers, and the 125-test suite.
 - **Web Portal Presenter:** Explains the single-codebase role routing across Admin (`P3`), Office Reviewer, Instructor (`P4`), and Student views, plus how UI labels remain derived display conveniences (`TS-16`).
-- **Android App Presenter:** Explains `MainActivity.java`, `SessionCookieJar`, non-student role rejection on mobile, unified rendering of `OFFICE` vs. `INSTRUCTOR` items (`MAC-008`), and why completion logic stays on the backend.
+- **Android App Presenter:** Explains the modular 6-class v0.4.0 architecture (`ApiClient`, `UiKit`, `StudentWorkspaceView`, shared `StaffReviewView`, `AdminOverviewView`, `MainActivity`), in-memory `CookieManager` (`TD-R01`), role-aware routing across all four roles (`MAC-008`), and why completion logic stays on the backend.
 
 ### Open Institutional & Technical Boundaries (Do Not Overclaim)
 - **`SRC-FORM` / `SRC-INST`:** Official college clearance form and written policies not yet obtained; all Sample College records are fictional.

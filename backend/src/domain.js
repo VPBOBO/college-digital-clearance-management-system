@@ -17,9 +17,10 @@ export function normalizeRemark(value) {
 
 /**
  * Validate in the contract's order: reject a second decision first (409),
- * then validate the requested action and remark (422).
+ * then validate the requested action and optional remark (422).
+ * Remarks are always optional across all roles and requirements.
  */
-export function validateDecision({ currentStatus, decision, remarkFlag, remark }) {
+export function validateDecision({ currentStatus, decision, remark }) {
   if (currentStatus !== 'Pending') {
     throw new AppError(409, 'DECISION_CONFLICT', 'This requirement has already been processed.');
   }
@@ -29,10 +30,6 @@ export function validateDecision({ currentStatus, decision, remarkFlag, remark }
   }
 
   const normalizedRemark = normalizeRemark(remark);
-  if (decision === 'Rejected' && remarkFlag === 'REQUIRED' && !normalizedRemark) {
-    throw new AppError(422, 'REMARK_REQUIRED', 'A non-empty remark is required to reject this requirement.');
-  }
-
   return { decision, remark: normalizedRemark };
 }
 

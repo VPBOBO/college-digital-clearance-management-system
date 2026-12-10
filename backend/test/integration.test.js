@@ -204,17 +204,15 @@ process.env.DATABASE_URL = TEST_DATABASE_URL;
     assert.equal(body.item.requirement_code, 'RA');
   });
 
-  test('FS-05 missing and whitespace-only REQUIRED remark returns 422; OPTIONAL permits omission', async () => {
+  test('FS-05 remarks are always optional on rejection while remarks over 1000 chars return 422', async () => {
     const reviewerA = await login('reviewer-a');
-    const missing = await decision(reviewerA,ids.recordA,'Rejected');
-    assert.equal(missing.status,422);
-    const whitespace = await decision(reviewerA,ids.recordA,'Rejected','   \t ');
-    assert.equal(whitespace.status,422);
     const tooLong = await decision(reviewerA,ids.recordA,'Rejected','x'.repeat(1001));
     assert.equal(tooLong.status,422);
+    const missing = await decision(reviewerA,ids.recordA,'Rejected');
+    assert.equal(missing.status,200);
     const reviewerB = await login('reviewer-b');
-    const optional = await decision(reviewerB,ids.recordB,'Rejected');
-    assert.equal(optional.status,200);
+    const whitespace = await decision(reviewerB,ids.recordB,'Rejected','   \t ');
+    assert.equal(whitespace.status,200);
   });
 
   test('FS-06 wrong office assignment and wrong role return 403', async () => {
@@ -597,14 +595,16 @@ process.env.DATABASE_URL = TEST_DATABASE_URL;
     assert.equal(stuBody.request.requirements[0].isMandatory, true);
   });
 
-  test('TD-R09 Test 7: rejection remark policy changes do not alter old decision validation', async () => {
-    // trA was 'REQUIRED'. We change template requirement to 'OPTIONAL'.
+  test('TD-R09 Test 7: template remark policy edits do not alter historical snapshot while rejection remarks remain optional', async () => {
+    // trA was 'REQUIRED'. Mutating the template requirement must not alter the existing record's snapshot.
     await pool.query("UPDATE template_requirements SET remark_required_on_reject = 'OPTIONAL' WHERE id = $1", [ids.trA]);
 
-    // Decision on recordA with missing remark MUST still fail with 422 because snapshot policy was REQUIRED!
+    const snap = (await pool.query('SELECT remark_required_on_reject_snapshot FROM clearance_requirement_records WHERE id = $1', [ids.recordA])).rows[0];
+    assert.equal(snap.remark_required_on_reject_snapshot, 'REQUIRED');
+
     const reviewer = await login('reviewer-a');
     const response = await decision(reviewer, ids.recordA, 'Rejected');
-    assert.equal(response.status, 422);
+    assert.equal(response.status, 200);
   });
 
   test('TD-R09 Test 8: current definition office changes do not change assigned office_id or office display snapshot', async () => {

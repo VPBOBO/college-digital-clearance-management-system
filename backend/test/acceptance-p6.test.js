@@ -351,12 +351,12 @@ test('P6-01 (MAC-002..007, MAC-009..011): Full end-to-end lifecycle from admin s
   assert.equal((await apiReq(revCookie, '/api/instructor/review-items')).status, 403);
   assert.equal((await apiReq(instCookie, '/api/staff/review-items')).status, 403);
 
-  // Missing remark blocked on REQUIRED reject policy (both office & instructor)
+  // Oversized remarks (>1000 chars) are rejected with 422 on both office and instructor routes
   assert.equal((await apiReq(revCookie, `/api/staff/review-items/${stu1OfficeMandatory.record_id}/decision`, {
-    method: 'POST', body: { decision: 'Rejected', remark: '   ' }
+    method: 'POST', body: { decision: 'Rejected', remark: 'x'.repeat(1001) }
   })).status, 422);
   assert.equal((await apiReq(instCookie, `/api/instructor/review-items/${stu1InstItem.record_id}/decision`, {
-    method: 'POST', body: { decision: 'Rejected', remark: '' }
+    method: 'POST', body: { decision: 'Rejected', remark: 'x'.repeat(1001) }
   })).status, 422);
 
   // TS-07 / TS-08 / TS-11 / TS-16 / TS-17: Process Student-1 to completion and Student-2 to Needs Attention
