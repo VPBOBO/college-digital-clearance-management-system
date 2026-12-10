@@ -65,7 +65,11 @@ public final class StudentWorkspaceView {
                 UiKit.text(ctx, approved + " of " + total + " mandatory requirements approved", 13, true, UiKit.PRIMARY),
                 UiKit.spaced(ctx, 0, 10, 0, 6)
             );
-            card.addView(buildProgressBar(ctx, approved, total), UiKit.spaced(ctx, 0, 0, 0, 12));
+            LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 8)
+            );
+            barParams.setMargins(0, 0, 0, UiKit.dp(ctx, 12));
+            card.addView(buildProgressBar(ctx, approved, total), barParams);
         }
 
         JSONArray items = request.optJSONArray("requirements");
