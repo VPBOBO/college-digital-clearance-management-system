@@ -8,13 +8,29 @@ It is an active MVP prototype for a class project. It uses fictional **Sample Co
 
 - **Web portal (Admin, Office Reviewer, Instructor, Student):**
   - **System Administrators (P3):** manage user accounts, roles, offices, programs, academic periods, student profiles, requirement definitions, clearance templates, instructor-to-student assignments, clearance generation, and immutable audit logs.
-  - **Office Reviewers:** view items assigned to their office, filter by status, approve or reject with configured remark rules, and inspect decision history.
-  - **Instructors (P4 demo boundary):** view student items assigned directly to them, approve or reject with configured remark rules, and inspect append-only decision history.
-  - **Students:** view their own office and instructor clearance items, instructions, reviewer remarks, and backend-calculated completion progress.
-- **Student Android app:** students can sign in and view their own office and instructor clearance items (including requirement codes, responsible office/instructor, instructions, remarks, and backend-calculated progress).
+  - **Office Reviewers:** view items assigned to their office, filter by status, flag deficiencies (`Pending` -> `Rejected`), resolve deficiencies (`Rejected` -> `Approved`) with post-approval locks, and inspect decision history.
+  - **Instructors (P4 demo boundary):** view student items assigned directly to them, approve or flag deficiencies with configured remark rules, and inspect append-only decision history.
+  - **Students:** view their own office and instructor clearance items, stamp badges, instructions, reviewer remarks, backend-calculated completion progress, and printable clearance slip.
+- **Student Android app:** sign in with automatic local server detection (`127.0.0.1:3000` over ADB reverse or bare LAN IP normalization over Wi-Fi), inspect office/instructor clearance items and deficiency remarks, refresh live status, and use **Print / PDF** or **Share Slip**.
 - **Backend and database:** Express + PostgreSQL API enforcing authentication, role/ownership authorization, TD-R09 assignment-time snapshots, immutable history/audit trails, and unified backend completion calculation.
 
 The full project is not finished yet. Formal institutional policies, SIS/subject-enrollment instructor mapping (`IR-003`), Windows teammate verification, and final publication/licensing checks remain open. Final sign-off is explicitly outside the v0.3 MVP scope.
+
+## Quick start (Linux / macOS local stack)
+
+From the repository root, start the Backend (`:3000`) and Web UI (`:5173`), enable `adb reverse` for attached Android devices, and display your LAN IP for Wi-Fi phones:
+
+    ./scripts/dev-up.sh
+
+Verify all 4 role APIs, Web UI reachability, and attached Android devices in one command:
+
+    ./scripts/smoke-test.sh
+
+Switch or reset the local `cdcms_dev` demo database at any time (no server restart needed):
+
+    cd backend && npm run db:reset-demo                   # Reset to fresh (0/17 Pending)
+    cd backend && npm run db:demo-state -- deficiency     # 2 Approved, 1 Rejected, 14 Pending
+    cd backend && npm run db:demo-state -- almost-done    # 16/17 Approved, 1 Pending
 
 ## Try the project
 
@@ -29,32 +45,28 @@ Other useful guides:
 
 ## Demo accounts
 
-All seven fictional demo accounts use the same local demo password on a fresh seed:
+All fictional local demo accounts use the same password on a fresh seed:
 
 **Password: `test123`**
 
 | Username | Demo role |
 |---|---|
-| `admin` | Sample System Administrator (Admin Portal) |
-| `reviewer-a` | Sample Office A reviewer |
-| `reviewer-b` | Sample Office B reviewer |
-| `instructor-a` | Sample Instructor A (Instructor Portal) |
-| `instructor-b` | Sample Instructor B (Instructor Portal) |
-| `student-a` | Sample Student A (Web & Android) |
-| `student-b` | Sample Student B (Web & Android) |
+| `admin` | System Administrator (Admin Portal) |
+| `librarian` | Office Signatory / Reviewer (Library) |
+| `inst-it301` | Course Instructor Signatory (IT 301) |
+| `juan.delacruz` | Student (`2024-00123`, Web & Android) |
 
-This password is public because these are practice accounts. It is only for a local demo on your own computer. Do not use it for personal accounts, real student accounts, a hosted server, or a production system. The backend is set to listen on your own computer by default; keep `ALLOW_LAN=NO`.
+This password is public because these are practice accounts. It is only for a local demo on your own computer. Do not use it for personal accounts, real student accounts, a hosted server, or a production system. The backend is set to listen on your own computer by default; keep `ALLOW_LAN=NO` unless temporarily testing a phone on a trusted local Wi-Fi network.
 
 When a new local database is seeded from the included `.env.example`, new demo accounts use `test123`. Running setup again does not change passwords for accounts that already exist. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) if existing demo accounts need to be reset.
 
 ## Project folders
 
-```text
-android/    Student Android app
-backend/    API, database setup, and backend tests
-web/        Web portal (Admin, Office Reviewer, Instructor, Student)
-docs/       Project requirements, plans, notes, and test records
-```
+    android/    Student Android app (Kotlin / Gradle)
+    backend/    Express API, PostgreSQL migrations/seeds, demo state seeder, and backend tests
+    scripts/    Local stack launcher (dev-up.sh) and 4-role health check (smoke-test.sh)
+    web/        Web portal (Admin, Office Reviewer, Instructor, Student)
+    docs/       Project requirements, plans, notes, and test records
 
 ## Tools and versions
 
@@ -62,7 +74,7 @@ The project owner's Ubuntu setup has been tested with Node.js 26.13.0, PostgreSQ
 
 ## What has been tested
 
-As of 2026-12-10, automated verification passes across **125/125 backend tests** (37 unit, 2 fresh/legacy TD-R09, 40 broken/matrix TD-R09, 37 core integration, 2 P3 admin, 4 P4 instructor, and 3 P6 end-to-end acceptance tests), the **Vite web production build**, and the **Android debug APK build** (`./gradlew assembleDebug`), with continuous verification running in GitHub Actions CI. Earlier physical-phone Android sign-in was reported for the first slice; physical-device re-testing of the updated P4 Android view and teammate verification of `SETUP-WINDOWS.md` remain open. See [TESTING.md](TESTING.md), [docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md](docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md), and [docs/development-progress.md](docs/development-progress.md) for details.
+As of 2026-12-11, automated verification passes across **125/125 backend tests** (37 unit, 2 fresh/legacy TD-R09, 40 broken/matrix TD-R09, 37 core integration, 2 P3 admin, 4 P4 instructor, and 3 P6 end-to-end acceptance tests), the **Vite web production build**, and the **Android debug APK build** (`./gradlew assembleDebug`), with continuous verification running in GitHub Actions CI. End-to-end verification across Web, API, and the Android emulator (`Small_Phone`) passed for authentication, deficiency flag/recovery, Print/PDF and Share Slip, admin profile updates, and live Web-to-Android completion sync (`17/17`). Teammate verification of `SETUP-WINDOWS.md` remains open. See [TESTING.md](TESTING.md), [docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md](docs/implementation/BUILD_AND_TEST_STATUS_2026-12-10.md), and [docs/development-progress.md](docs/development-progress.md) for details.
 
 ## GitHub repository
 
