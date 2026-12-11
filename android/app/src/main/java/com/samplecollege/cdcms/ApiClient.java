@@ -10,7 +10,12 @@ import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.ConnectException;
+import java.net.MalformedURLException;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
+import java.util.Locale;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -24,12 +29,58 @@ public final class ApiClient {
     private final CookieManager cookieManager = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
     private volatile String baseUrl = "http://localhost:3000";
 
-    public void setBaseUrl(String raw) {
-        String normalized = raw == null ? "" : raw.trim();
-        while (normalized.endsWith("/")) {
-            normalized = normalized.substring(0, normalized.length() - 1);
+    public static String normalizeUrl(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        if (s.isEmpty()) return "";
+        if (!s.toLowerCase(Locale.US).startsWith("http://") && !s.toLowerCase(Locale.US).startsWith("https://")) {
+            s = "http://" + s;
         }
-        this.baseUrl = normalized;
+        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        try {
+            URI u = new URI(s);
+            String host = u.getHost();
+            if (host != null && u.getPort() == -1 && "http".equalsIgnoreCase(u.getScheme())) {
+                boolean isLocal = "localhost".equalsIgnoreCase(host)
+                    || host.startsWith("127.") || host.startsWith("10.")
+                    || host.startsWith("192.168.") || host.startsWith("172.");
+                if (isLocal) s = u.getScheme() + "://" + host + ":3000" + (u.getPath() == null ? "" : u.getPath());
+            }
+        } catch (Exception ignored) {}
+        return s;
+    }
+
+    public void setBaseUrl(String raw) {
+        this.baseUrl = normalizeUrl(raw);
+    }
+
+    public boolean ping(String candidateUrl) {
+        String target = normalizeUrl(candidateUrl);
+        if (target.isEmpty()) return false;
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(target + "/api/health").openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(1800);
+            conn.setReadTimeout(1800);
+            int code = conn.getResponseCode();
+            return code >= 200 && code < 300;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    public String autoDetectServer(String preferredUrl) {
+        String[] candidates = { preferredUrl, "http://localhost:3000", "http://10.0.2.2:3000" };
+        for (String c : candidates) {
+            String norm = normalizeUrl(c);
+            if (!norm.isEmpty() && ping(norm)) {
+                this.baseUrl = norm;
+                return norm;
+            }
+        }
+        return null;
     }
 
     public String getBaseUrl() {
@@ -85,6 +136,20 @@ public final class ApiClient {
     }
 
     public JSONObject request(String method, String path, JSONObject body) throws Exception {
+        try {
+            return rawRequest(method, path, body);
+        } catch (ConnectException e) {
+            throw new Exception("Cannot reach the server (" + baseUrl + "). Make sure the CDCMS server is running or tap Change server.");
+        } catch (SocketTimeoutException e) {
+            throw new Exception("Server timed out (" + baseUrl + "). Check your connection or tap Change server.");
+        } catch (UnknownHostException e) {
+            throw new Exception("Server address not found (" + baseUrl + "). Tap Change server to check the address.");
+        } catch (MalformedURLException e) {
+            throw new Exception("Invalid server address. Enter an IP or host like localhost:3000 or 192.168.1.10.");
+        }
+    }
+
+    private JSONObject rawRequest(String method, String path, JSONObject body) throws Exception {
         if (baseUrl.isEmpty()) {
             throw new Exception("Enter a valid API server URL.");
         }

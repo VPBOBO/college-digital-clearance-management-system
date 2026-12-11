@@ -86,7 +86,7 @@ public final class UiKit {
         if ("Approved".equals(status) || "Requirements Complete".equals(status) || "Cleared & Stamped".equals(status)) {
             return badge(ctx, status, APPROVE, APPROVE_BG);
         }
-        if ("Rejected".equals(status) || "Needs Attention".equals(status)) {
+        if ("Rejected".equals(status) || "Action Required".equals(status) || "Needs Attention".equals(status)) {
             return badge(ctx, status, REJECT, REJECT_BG);
         }
         return badge(ctx, status == null || status.isEmpty() ? "Pending" : status, PENDING, PENDING_BG);
@@ -153,7 +153,13 @@ public final class UiKit {
     }
 
     public static View divider(Context ctx) {
-        View line = new View(ctx);
+        final int h = Math.max(1, dp(ctx, 1));
+        View line = new View(ctx) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec), h);
+            }
+        };
         line.setBackgroundColor(BORDER);
         return line;
     }

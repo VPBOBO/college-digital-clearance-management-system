@@ -76,3 +76,8 @@ button.compact{padding:7px 12px;font-size:12px;border-radius:8px;white-space:now
   .print-sign-line { display: inline-block; }
   .status { border: 1px solid currentColor !important; background: transparent !important; }
 }
+
+/* Recoverable deficiency & student action-required callouts */
+.deficiency-callout { background: #fef2f2; border-left: 3px solid #dc2626; padding: 0.5rem 0.75rem; border-radius: 6px; color: #991b1b; }
+.resolve-box { background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 0.75rem; }
+.student-item-action { border-left: 3px solid #dc2626; padding-left: 0.75rem; background: #fffafa; border-radius: 6px; }

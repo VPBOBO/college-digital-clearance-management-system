@@ -31,8 +31,9 @@ function InstructorReviewItem({ item, onDecision, busy }) {
 
   const needsStamp = (item.requirement_instructions || '').toLowerCase().includes('stamp');
   const isApproved = item.status === 'Approved';
+  const isActionRequired = item.status === 'Rejected';
   const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
-  const badgeLabel = isApproved && needsStamp ? 'Cleared & Stamped' : item.status;
+  const badgeLabel = isApproved && needsStamp ? 'Cleared & Stamped' : isActionRequired ? 'Action Required' : item.status;
   const decidedDate = item.decided_at ? String(item.decided_at).slice(0, 10) : '';
 
   return (
@@ -68,7 +69,9 @@ function InstructorReviewItem({ item, onDecision, busy }) {
       </div>
 
       {item.latest_remark && (
-        <p className="instructions-note"><b>Recorded remark:</b> {item.latest_remark}</p>
+        <p className={`instructions-note${isActionRequired ? ' deficiency-callout' : ''}`}>
+          <b>{isActionRequired ? 'Deficiency note:' : 'Recorded note:'}</b> {item.latest_remark}
+        </p>
       )}
 
       <div className="decision-area">
@@ -76,22 +79,25 @@ function InstructorReviewItem({ item, onDecision, busy }) {
           showReject ? (
             <div className="reject-box">
               <label>
-                Remark (optional)
+                What does the student need to complete? (optional)
+                <small className="muted" style={{ display: 'block', marginTop: '2px', marginBottom: '6px' }}>
+                  The student will see this note and you can approve the item once they submit or resolve it.
+                </small>
                 <QuickRemarkChips value={remark} onChange={setRemark} disabled={busy} />
                 <textarea
                   rows="2"
                   value={remark}
                   onChange={(e) => setRemark(e.target.value)}
-                  placeholder="Leave blank or add an optional note for the student…"
+                  placeholder="e.g., Submit missing lab sheet, final project, or exam requirement…"
                 />
               </label>
               <div className="button-row">
                 <button
                   className="danger"
                   disabled={busy}
-                  onClick={() => onDecision(item.record_id, 'Rejected', remark)}
+                  onClick={() => onDecision(item.record_id, 'Rejected', remark, 'Pending')}
                 >
-                  Confirm rejection
+                  Mark Action Required
                 </button>
                 <button className="secondary" onClick={() => setShowReject(false)}>Cancel</button>
               </div>
@@ -101,18 +107,36 @@ function InstructorReviewItem({ item, onDecision, busy }) {
               <button
                 className="approve"
                 disabled={busy}
-                onClick={() => onDecision(item.record_id, 'Approved')}
+                onClick={() => onDecision(item.record_id, 'Approved', undefined, 'Pending')}
               >
                 {needsStamp ? 'Approve & Stamp' : 'Approve'}
               </button>
               <button className="secondary" disabled={busy} onClick={() => setShowReject(true)}>
-                Reject
+                Flag Deficiency
               </button>
               <button className="quiet" type="button" onClick={toggleHistory}>
                 {historyOpen ? 'Hide history' : 'History'}
               </button>
             </div>
           )
+        ) : isActionRequired ? (
+          <div className="resolve-box">
+            <p className="muted small-text" style={{ margin: '0 0 8px 0' }}>
+              On hold for student action. Once the student completes this requirement, approve it below to clear them.
+            </p>
+            <div className="button-row">
+              <button
+                className="approve"
+                disabled={busy}
+                onClick={() => onDecision(item.record_id, 'Approved', null, 'Rejected')}
+              >
+                {needsStamp ? 'Resolve & Stamp' : 'Resolve & Approve'}
+              </button>
+              <button className="secondary" type="button" onClick={toggleHistory}>
+                {historyOpen ? 'Hide decision history' : 'View decision history'}
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="button-row">
             <button className="secondary" type="button" onClick={toggleHistory}>
@@ -178,7 +202,7 @@ export default function InstructorDashboard({ user, Header }) {
 
   useEffect(() => { load(); }, [filter]);
 
-  async function decide(recordId, decision, remark) {
+  async function decide(recordId, decision, remark, fromStatus) {
     setBusy(true);
     setMessage('');
     setError('');
@@ -187,7 +211,13 @@ export default function InstructorDashboard({ user, Header }) {
         method: 'POST',
         body: JSON.stringify({ decision, remark })
       });
-      setMessage(`Instructor requirement ${decision.toLowerCase()} successfully.`);
+      if (decision === 'Rejected') {
+        setMessage('Marked as Action Required. The student will see your note, and you can approve it under Action Required once resolved.');
+      } else if (fromStatus === 'Rejected') {
+        setMessage('Deficiency resolved and instructor requirement approved.');
+      } else {
+        setMessage('Instructor requirement approved successfully.');
+      }
       await load();
     } catch (e) {
       setError(e.message);
@@ -209,12 +239,12 @@ export default function InstructorDashboard({ user, Header }) {
             <p className="eyebrow">INSTRUCTOR REVIEW WORKSPACE</p>
             <h1>Assigned student requirements</h1>
             <p className="muted">
-              Only clearance items assigned directly to you are shown. Completed: {counts.approved + counts.rejected} of {counts.total}.
+              Approve cleared students, or flag a deficiency so they know what to submit before you approve them. Cleared: {counts.approved} of {counts.total}.
             </p>
           </div>
           <div className="counter">
             <strong>{counts.pending}</strong>
-            <span>Pending · {counts.approved} approved · {counts.rejected} rejected</span>
+            <span>Pending · {counts.rejected} action required · {counts.approved} approved</span>
           </div>
         </div>
 
@@ -222,10 +252,10 @@ export default function InstructorDashboard({ user, Header }) {
           <label className="filter-label">
             Show
             <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option>Pending</option>
-              <option>Approved</option>
-              <option>Rejected</option>
-              <option>All</option>
+              <option value="Pending">Pending Review</option>
+              <option value="Rejected">Action Required (Deficiencies)</option>
+              <option value="Approved">Approved / Cleared</option>
+              <option value="All">All Assigned</option>
             </select>
           </label>
           <button className="secondary" onClick={load} disabled={busy}>Refresh</button>
@@ -237,7 +267,7 @@ export default function InstructorDashboard({ user, Header }) {
         {!busy && items.length === 0 && (
           <div className="empty">
             <div className="empty-icon">✓</div>
-            <h2>No {filter === 'All' ? 'assigned' : filter.toLowerCase()} items</h2>
+            <h2>No {filter === 'All' ? 'assigned' : filter === 'Rejected' ? 'action required' : filter.toLowerCase()} items</h2>
             <p className="muted">There are no instructor clearance items matching this filter.</p>
           </div>
         )}

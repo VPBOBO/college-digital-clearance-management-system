@@ -48,7 +48,12 @@ public final class StaffReviewView {
         void onSubmitDecision(String recordId, String decision, String remark);
     }
 
-    private static final String[] FILTERS = { "Pending", "Approved", "Rejected", "All" };
+    private static final String[] FILTERS = { "Pending", "Rejected", "Approved", "All" };
+
+    private static String filterLabel(String status) {
+        if ("Rejected".equals(status)) return "Action Required";
+        return status;
+    }
     private static final String[] QUICK_REMARKS = {
         "Incomplete requirements",
         "Missing submission",
@@ -75,7 +80,7 @@ public final class StaffReviewView {
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
         for (String status : FILTERS) {
             boolean selected = status.equals(activeFilter);
-            Button chip = UiKit.chip(ctx, status, selected);
+            Button chip = UiKit.chip(ctx, filterLabel(status), selected);
             chip.setOnClickListener(v -> actions.onFilterChanged(status));
             filterRow.addView(chip, UiKit.wrapSpaced(ctx, 0, 0, 8, 0));
         }
@@ -111,12 +116,12 @@ public final class StaffReviewView {
                 listHolder.addView(buildItemCard(ctx, mode, item, actions), UiKit.spaced(ctx, 0, 0, 0, 12));
                 shown++;
             }
-            countView.setText(shown + " item" + (shown == 1 ? "" : "s") + " (" + activeFilter + ")");
+            countView.setText(shown + " item" + (shown == 1 ? "" : "s") + " (" + filterLabel(activeFilter) + ")");
             if (shown == 0) {
                 LinearLayout empty = UiKit.card(ctx);
                 empty.addView(UiKit.text(ctx, "No matching review items", 15, true, UiKit.TEXT_DARK));
                 empty.addView(
-                    UiKit.text(ctx, q.isEmpty() ? "Queue is clear for the " + activeFilter + " filter." : "Try clearing the search box or switching status filters.", 13, false, UiKit.TEXT_MUTED),
+                    UiKit.text(ctx, q.isEmpty() ? "Queue is clear for the " + filterLabel(activeFilter) + " filter." : "Try clearing the search box or switching status filters.", 13, false, UiKit.TEXT_MUTED),
                     UiKit.spaced(ctx, 0, 4, 0, 0)
                 );
                 listHolder.addView(empty, UiKit.spaced(ctx, 0, 2, 0, 8));
@@ -163,8 +168,9 @@ public final class StaffReviewView {
         final boolean mandatory = item.optBoolean("is_mandatory", true);
         final boolean needsStamp = instructions.toLowerCase(Locale.US).contains("stamp");
         final boolean isApproved = "Approved".equalsIgnoreCase(status);
+        final boolean isActionRequired = "Rejected".equalsIgnoreCase(status);
         final String signMode = needsStamp ? "Signature & Stamp" : "Signature";
-        final String badgeLabel = (isApproved && needsStamp) ? "Cleared & Stamped" : status;
+        final String badgeLabel = (isApproved && needsStamp) ? "Cleared & Stamped" : (isActionRequired ? "Action Required" : status);
 
         LinearLayout top = new LinearLayout(ctx);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -205,7 +211,19 @@ public final class StaffReviewView {
         }
 
         if (!latestRemark.isEmpty()) {
-            card.addView(UiKit.text(ctx, "Recorded remark: " + latestRemark, 12, true, UiKit.REJECT), UiKit.spaced(ctx, 0, 6, 0, 0));
+            LinearLayout remBox = UiKit.callout(
+                ctx,
+                isActionRequired ? UiKit.REJECT_BG : UiKit.BG_SUBTLE,
+                isActionRequired ? 0xFFF1C6C6 : UiKit.BORDER
+            );
+            remBox.addView(UiKit.text(
+                ctx,
+                (isActionRequired ? "Deficiency note: " : "Recorded note: ") + latestRemark,
+                12,
+                isActionRequired,
+                isActionRequired ? UiKit.REJECT : UiKit.TEXT_DARK
+            ));
+            card.addView(remBox, UiKit.spaced(ctx, 0, 8, 0, 0));
         }
 
         if ("Pending".equals(status)) {
@@ -213,17 +231,21 @@ public final class StaffReviewView {
             primaryRow.setOrientation(LinearLayout.HORIZONTAL);
 
             Button approveBtn = UiKit.button(ctx, needsStamp ? "Approve & Stamp" : "Approve", UiKit.APPROVE, 0xFFFFFFFF);
-            Button rejectBtn = UiKit.button(ctx, "Reject", UiKit.BG_CARD, UiKit.REJECT);
+            Button rejectBtn = UiKit.button(ctx, "Flag Deficiency", UiKit.BG_CARD, UiKit.REJECT);
             primaryRow.addView(approveBtn, UiKit.weightSpaced(ctx, 0, 0, 6, 0, 1f));
             primaryRow.addView(rejectBtn, UiKit.weightSpaced(ctx, 6, 0, 0, 0, 1f));
             card.addView(primaryRow, UiKit.spaced(ctx, 0, 12, 0, 0));
 
-            // Expandable optional-remark rejection panel
+            // Expandable optional-remark deficiency panel
             LinearLayout rejectPanel = UiKit.callout(ctx, 0xFFFCF6F6, 0xFFF1C6C6);
             rejectPanel.setVisibility(View.GONE);
-            rejectPanel.addView(UiKit.text(ctx, "Remark (optional)", 12, true, UiKit.TEXT_DARK));
+            rejectPanel.addView(UiKit.text(ctx, "What does the student need to settle? (optional)", 12, true, UiKit.TEXT_DARK));
+            rejectPanel.addView(
+                UiKit.text(ctx, "Once settled, open the Action Required tab to approve this item.", 11, false, UiKit.TEXT_MUTED),
+                UiKit.spaced(ctx, 0, 2, 0, 0)
+            );
 
-            final EditText remarkInput = UiKit.multilineInput(ctx, "Leave blank or tap a quick note…");
+            final EditText remarkInput = UiKit.multilineInput(ctx, "Tap a quick note or describe what to settle…");
 
             HorizontalScrollView chipScroll = new HorizontalScrollView(ctx);
             chipScroll.setHorizontalScrollBarEnabled(false);
@@ -244,7 +266,7 @@ public final class StaffReviewView {
 
             LinearLayout confirmRow = new LinearLayout(ctx);
             confirmRow.setOrientation(LinearLayout.HORIZONTAL);
-            Button confirmRejectBtn = UiKit.button(ctx, "Confirm Reject", UiKit.REJECT, 0xFFFFFFFF);
+            Button confirmRejectBtn = UiKit.button(ctx, "Mark Action Required", UiKit.REJECT, 0xFFFFFFFF);
             Button cancelRejectBtn = UiKit.button(ctx, "Cancel", UiKit.BG_CARD, UiKit.TEXT_DARK);
             confirmRow.addView(confirmRejectBtn, UiKit.weightSpaced(ctx, 0, 0, 6, 0, 1f));
             confirmRow.addView(cancelRejectBtn, UiKit.weightSpaced(ctx, 6, 0, 0, 0, 1f));
@@ -253,7 +275,7 @@ public final class StaffReviewView {
 
             approveBtn.setOnClickListener(v -> new AlertDialog.Builder(ctx)
                 .setTitle(needsStamp ? "Approve & stamp requirement?" : "Approve requirement?")
-                .setMessage((needsStamp ? "Approve and stamp " : "Approve ") + code + " for " + studentName + "? Decisions cannot be undone.")
+                .setMessage((needsStamp ? "Approve and stamp " : "Approve ") + code + " for " + studentName + "? Approved items are final.")
                 .setPositiveButton(needsStamp ? "Approve & Stamp" : "Approve", (dialog, which) -> actions.onSubmitDecision(recordId, "Approved", null))
                 .setNegativeButton("Cancel", null)
                 .show());
@@ -271,6 +293,26 @@ public final class StaffReviewView {
             confirmRejectBtn.setOnClickListener(v ->
                 actions.onSubmitDecision(recordId, "Rejected", remarkInput.getText().toString())
             );
+        } else if (isActionRequired) {
+            LinearLayout resolveBox = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
+            resolveBox.addView(UiKit.text(
+                ctx,
+                "On hold for student action. Once settled, tap below to clear and approve.",
+                12,
+                false,
+                UiKit.TEXT_MUTED
+            ));
+            String resolveLabel = needsStamp ? "Resolve & Stamp" : "Resolve & Approve";
+            Button resolveBtn = UiKit.button(ctx, resolveLabel, UiKit.APPROVE, 0xFFFFFFFF);
+            resolveBox.addView(resolveBtn, UiKit.spaced(ctx, 0, 8, 0, 0));
+            card.addView(resolveBox, UiKit.spaced(ctx, 0, 12, 0, 0));
+
+            resolveBtn.setOnClickListener(v -> new AlertDialog.Builder(ctx)
+                .setTitle(needsStamp ? "Resolve deficiency & stamp?" : "Resolve deficiency & approve?")
+                .setMessage("Confirm that " + studentName + " has settled " + code + " and mark it Approved?")
+                .setPositiveButton(resolveLabel, (dialog, which) -> actions.onSubmitDecision(recordId, "Approved", null))
+                .setNegativeButton("Cancel", null)
+                .show());
         }
 
         return card;

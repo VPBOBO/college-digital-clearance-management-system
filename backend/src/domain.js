@@ -21,12 +21,24 @@ export function normalizeRemark(value) {
  * Remarks are always optional across all roles and requirements.
  */
 export function validateDecision({ currentStatus, decision, remark }) {
-  if (currentStatus !== 'Pending') {
+  if (currentStatus === 'Approved') {
+    throw new AppError(409, 'DECISION_CONFLICT', 'This requirement has already been approved and cannot be changed.');
+  }
+
+  if (currentStatus !== 'Pending' && currentStatus !== 'Rejected') {
     throw new AppError(409, 'DECISION_CONFLICT', 'This requirement has already been processed.');
   }
 
   if (!DECISIONS.includes(decision)) {
     throw new AppError(422, 'INVALID_DECISION', 'Decision must be Approved or Rejected.');
+  }
+
+  if (currentStatus === 'Rejected' && decision === 'Rejected') {
+    throw new AppError(
+      409,
+      'DECISION_CONFLICT',
+      'This requirement is already marked as Action Required. Approve it once the student resolves the deficiency.'
+    );
   }
 
   const normalizedRemark = normalizeRemark(remark);

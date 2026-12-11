@@ -114,6 +114,13 @@ public final class StudentWorkspaceView {
             );
             barParams.setMargins(0, 0, 0, UiKit.dp(ctx, 12));
             card.addView(buildProgressBar(ctx, approved, total), barParams);
+        int rejectedCount = completion == null ? 0 : completion.optInt("mandatoryRejected", 0);
+        if (rejectedCount > 0) {
+            LinearLayout alertBox = UiKit.callout(ctx, UiKit.REJECT_BG, 0xFFF1C6C6);
+            alertBox.addView(UiKit.text(ctx, "Action Required (" + rejectedCount + (rejectedCount == 1 ? " item)" : " items)"), 13, true, UiKit.REJECT));
+            alertBox.addView(UiKit.text(ctx, "Settle the highlighted item(s) below with the listed office or instructor. Once resolved, they will approve it here.", 12, false, UiKit.TEXT_DARK), UiKit.spaced(ctx, 0, 3, 0, 0));
+            card.addView(alertBox, UiKit.spaced(ctx, 0, 10, 0, 0));
+        }
         }
 
         LinearLayout actionRow = new LinearLayout(ctx);
@@ -174,8 +181,9 @@ public final class StudentWorkspaceView {
         String instructions = UiKit.optText(item, "instructions");
         boolean needsStamp = instructions.toLowerCase(java.util.Locale.US).contains("stamp");
         boolean isApproved = "Approved".equalsIgnoreCase(status);
+        boolean isActionRequired = "Rejected".equalsIgnoreCase(status);
         String signMode = needsStamp ? "Signature & Stamp" : "Signature";
-        String badgeLabel = (isApproved && needsStamp) ? "Cleared & Stamped" : status;
+        String badgeLabel = (isApproved && needsStamp) ? "Cleared & Stamped" : (isActionRequired ? "Action Required" : status);
 
         TextView name = UiKit.text(ctx, UiKit.optText(item, "requirementName"), 15, true, UiKit.TEXT_DARK);
         top.addView(name, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
@@ -231,14 +239,20 @@ public final class StudentWorkspaceView {
         }
 
         String remark = UiKit.optText(item, "remark");
-        if (!remark.isEmpty()) {
-            boolean rejected = "Rejected".equalsIgnoreCase(UiKit.optText(item, "status"));
-            LinearLayout box = UiKit.callout(
-                ctx,
-                rejected ? UiKit.REJECT_BG : UiKit.BG_SUBTLE,
-                rejected ? 0xFFF1C6C6 : UiKit.BORDER
+        if (isActionRequired) {
+            LinearLayout box = UiKit.callout(ctx, UiKit.REJECT_BG, 0xFFF1C6C6);
+            String whatToSettle = remark.isEmpty()
+                ? "Please coordinate with " + (party.isEmpty() ? "this office/instructor" : party) + " to settle this requirement."
+                : remark;
+            box.addView(UiKit.text(ctx, "What to settle: " + whatToSettle, 12, true, UiKit.REJECT));
+            box.addView(
+                UiKit.text(ctx, "Once settled, the office/instructor will mark this item Approved here.", 11, false, UiKit.TEXT_DARK),
+                UiKit.spaced(ctx, 0, 3, 0, 0)
             );
-            box.addView(UiKit.text(ctx, "Remark: " + remark, 12, false, rejected ? UiKit.REJECT : UiKit.TEXT_DARK));
+            row.addView(box, UiKit.spaced(ctx, 0, 6, 0, 0));
+        } else if (!remark.isEmpty()) {
+            LinearLayout box = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
+            box.addView(UiKit.text(ctx, "Reviewer note: " + remark, 12, false, UiKit.TEXT_DARK));
             row.addView(box, UiKit.spaced(ctx, 0, 6, 0, 0));
         }
 
@@ -338,7 +352,7 @@ public final class StudentWorkspaceView {
                 boolean needsStamp = instructions.toLowerCase(Locale.US).contains("stamp");
                 boolean isApproved = "Approved".equalsIgnoreCase(status);
                 String signMode = needsStamp ? "Signature & Stamp" : "Signature";
-                String badge = (isApproved && needsStamp) ? "Cleared & Stamped" : status;
+                String badge = (isApproved && needsStamp) ? "Cleared & Stamped" : ("Rejected".equalsIgnoreCase(status) ? "Action Required" : status);
                 String cls = isApproved ? "ok" : ("Rejected".equalsIgnoreCase(status) ? "rej" : "");
 
                 html.append("<tr>")
@@ -392,7 +406,7 @@ public final class StudentWorkspaceView {
                 String instructions = UiKit.optText(item, "instructions");
                 boolean needsStamp = instructions.toLowerCase(Locale.US).contains("stamp");
                 boolean isApproved = "Approved".equalsIgnoreCase(status);
-                String badge = (isApproved && needsStamp) ? "Cleared & Stamped" : status;
+                String badge = (isApproved && needsStamp) ? "Cleared & Stamped" : ("Rejected".equalsIgnoreCase(status) ? "Action Required" : status);
                 String decidedAt = UiKit.optText(item, "decidedAt");
                 String date = decidedAt.length() >= 10 ? decidedAt.substring(0, 10) : decidedAt;
 

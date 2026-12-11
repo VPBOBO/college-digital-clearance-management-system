@@ -2,7 +2,9 @@ package com.samplecollege.cdcms;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.SharedPreferences;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
@@ -42,11 +44,16 @@ public class MainActivity extends Activity {
     private List<String> availableRoles = new ArrayList<>();
     private String activeRole;
     private String staffFilter = "Pending";
-    private String lastUsername = "student-a";
+    private static final String PREFS = "cdcms_prefs";
+    private static final String KEY_SERVER = "server_url";
+    private TextView serverStatusView;
+    private String lastUsername = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        String saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SERVER, "");
+        if (!saved.isEmpty()) api.setBaseUrl(saved);
         showLogin(null);
     }
 
@@ -76,26 +83,8 @@ public class MainActivity extends Activity {
 
         LinearLayout card = UiKit.card(this);
 
-        card.addView(UiKit.text(this, "API server URL", 12, true, UiKit.TEXT_DARK));
-        apiBaseInput = UiKit.input(this, "http://localhost:3000", false);
-        apiBaseInput.setText(api.getBaseUrl());
-        card.addView(apiBaseInput, UiKit.spaced(this, 0, 6, 0, 8));
-
-        HorizontalScrollView presetScroll = new HorizontalScrollView(this);
-        presetScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout presets = new LinearLayout(this);
-        presets.setOrientation(LinearLayout.HORIZONTAL);
-        Button usbPreset = UiKit.chip(this, "USB / ADB (localhost)", false);
-        usbPreset.setOnClickListener(v -> apiBaseInput.setText("http://localhost:3000"));
-        Button emuPreset = UiKit.chip(this, "Emulator (10.0.2.2)", false);
-        emuPreset.setOnClickListener(v -> apiBaseInput.setText("http://10.0.2.2:3000"));
-        presets.addView(usbPreset, UiKit.wrapSpaced(this, 0, 0, 8, 0));
-        presets.addView(emuPreset, UiKit.wrapSpaced(this, 0, 0, 0, 0));
-        presetScroll.addView(presets);
-        card.addView(presetScroll, UiKit.spaced(this, 0, 0, 0, 14));
-
         card.addView(UiKit.text(this, "Username", 12, true, UiKit.TEXT_DARK));
-        usernameInput = UiKit.input(this, "e.g. student-a, reviewer-a, instructor-a", false);
+        usernameInput = UiKit.input(this, "e.g. juan.delacruz, librarian, inst-it301", false);
         usernameInput.setText(lastUsername);
         card.addView(usernameInput, UiKit.spaced(this, 0, 6, 0, 14));
 
@@ -109,27 +98,101 @@ public class MainActivity extends Activity {
 
         statusBanner = UiKit.text(
             this,
-            initialNotice == null ? "Sessions are kept in memory only and clear when you close the app." : initialNotice,
+            initialNotice == null ? "Sessions stay in memory only and clear when you close the app." : initialNotice,
             12,
             false,
             UiKit.TEXT_MUTED
         );
         card.addView(statusBanner, UiKit.spaced(this, 0, 12, 0, 0));
+        card.addView(UiKit.divider(this), UiKit.spaced(this, 0, 14, 0, 12));
+
+        // Compact server connection bar (advanced URL hidden unless tapped)
+        LinearLayout connRow = new LinearLayout(this);
+        connRow.setOrientation(LinearLayout.HORIZONTAL);
+        connRow.setGravity(Gravity.CENTER_VERTICAL);
+        serverStatusView = UiKit.text(this, "Checking campus server…", 12, true, UiKit.TEXT_MUTED);
+        Button toggleServerBtn = UiKit.chip(this, "Change server", false);
+        connRow.addView(serverStatusView, UiKit.weightSpaced(this, 0, 0, 8, 0, 1f));
+        connRow.addView(toggleServerBtn);
+        card.addView(connRow);
+
+        LinearLayout serverPanel = UiKit.callout(this, UiKit.BG_SUBTLE, UiKit.BORDER);
+        serverPanel.setVisibility(View.GONE);
+        serverPanel.addView(UiKit.text(this, "Server address (no need to type http://)", 12, true, UiKit.TEXT_DARK));
+        apiBaseInput = UiKit.input(this, "localhost:3000 or 192.168.1.10", false);
+        apiBaseInput.setText(api.getBaseUrl());
+        serverPanel.addView(apiBaseInput, UiKit.spaced(this, 0, 6, 0, 8));
+
+        HorizontalScrollView presetScroll = new HorizontalScrollView(this);
+        presetScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout presets = new LinearLayout(this);
+        presets.setOrientation(LinearLayout.HORIZONTAL);
+        Button autoBtn = UiKit.chip(this, "Auto-Detect", true);
+        Button usbPreset = UiKit.chip(this, "Local / USB", false);
+        Button emuPreset = UiKit.chip(this, "Emulator", false);
+        Button testBtn = UiKit.chip(this, "Test", false);
+        presets.addView(autoBtn, UiKit.wrapSpaced(this, 0, 0, 6, 0));
+        presets.addView(usbPreset, UiKit.wrapSpaced(this, 0, 0, 6, 0));
+        presets.addView(emuPreset, UiKit.wrapSpaced(this, 0, 0, 6, 0));
+        presets.addView(testBtn, UiKit.wrapSpaced(this, 0, 0, 0, 0));
+        presetScroll.addView(presets);
+        serverPanel.addView(presetScroll);
+        card.addView(serverPanel, UiKit.spaced(this, 0, 10, 0, 0));
+
+        toggleServerBtn.setOnClickListener(v -> {
+            boolean open = serverPanel.getVisibility() == View.VISIBLE;
+            serverPanel.setVisibility(open ? View.GONE : View.VISIBLE);
+            toggleServerBtn.setText(open ? "Change server" : "Hide");
+        });
+        usbPreset.setOnClickListener(v -> { apiBaseInput.setText("http://localhost:3000"); probeServer("http://localhost:3000", false); });
+        emuPreset.setOnClickListener(v -> { apiBaseInput.setText("http://10.0.2.2:3000"); probeServer("http://10.0.2.2:3000", false); });
+        autoBtn.setOnClickListener(v -> probeServer(apiBaseInput.getText().toString(), true));
+        testBtn.setOnClickListener(v -> probeServer(apiBaseInput.getText().toString(), false));
+
         root.addView(card);
+        probeServer(api.getBaseUrl(), true);
+    }
+
+    private void probeServer(String preferred, boolean allowFallback) {
+        if (serverStatusView != null) {
+            serverStatusView.setText("Connecting to server…");
+            serverStatusView.setTextColor(UiKit.TEXT_MUTED);
+        }
+        executor.execute(() -> {
+            String found = allowFallback ? api.autoDetectServer(preferred)
+                : (api.ping(preferred) ? ApiClient.normalizeUrl(preferred) : null);
+            runOnUiThread(() -> {
+                if (serverStatusView == null) return;
+                if (found != null) {
+                    api.setBaseUrl(found);
+                    if (apiBaseInput != null) apiBaseInput.setText(found);
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_SERVER, found).apply();
+                    serverStatusView.setText("Connected (" + found.replace("http://", "") + ")");
+                    serverStatusView.setTextColor(UiKit.APPROVE);
+                } else {
+                    serverStatusView.setText("Server not reached — tap Change server");
+                    serverStatusView.setTextColor(UiKit.REJECT);
+                }
+            });
+        });
     }
 
     private void handleSignIn() {
-        final String base = apiBaseInput.getText().toString().trim();
+        final String base = ApiClient.normalizeUrl(apiBaseInput.getText().toString());
         final String username = usernameInput.getText().toString().trim();
         final String password = passwordInput.getText().toString();
 
-        if (base.isEmpty() || username.isEmpty() || password.isEmpty()) {
-            setStatus("Enter server URL, username, and password.", true);
+        if (username.isEmpty() || password.isEmpty()) {
+            setStatus("Enter your username and password.", true);
             return;
         }
 
         lastUsername = username;
-        api.setBaseUrl(base);
+        if (!base.isEmpty()) {
+            api.setBaseUrl(base);
+            apiBaseInput.setText(base);
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_SERVER, base).apply();
+        }
         setStatus("Signing in…", false);
 
         executor.execute(() -> {

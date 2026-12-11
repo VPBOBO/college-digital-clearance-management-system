@@ -210,9 +210,9 @@ export function createApp(pool) {
       const update = await client.query(
         `UPDATE clearance_requirement_records
             SET status = $2, updated_at = NOW()
-          WHERE id = $1 AND status = 'Pending'
+          WHERE id = $1 AND status = $3
           RETURNING id, status`,
-        [recordId, decision.decision]
+        [recordId, decision.decision, record.status]
       );
       if (update.rowCount !== 1) throw new AppError(409, 'DECISION_CONFLICT', 'This requirement has already been processed.');
 

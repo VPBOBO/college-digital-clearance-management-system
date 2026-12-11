@@ -491,25 +491,29 @@ test('P6-02 (TS-10 / RH-007 / MAC-011): Seeded-fixture multi-event history prese
     method: 'POST', body: { decision: 'Rejected', remark: 'Initial instructor deficiency.' }
   })).status, 200);
 
-  // App still blocks in-app reopen/re-decision with 409 (MSPEC-BR-15)
+  // Duplicate rejection is blocked with 409, while resolving a deficiency (Rejected -> Approved) succeeds
   assert.equal((await apiReq(revCookie, `/api/staff/review-items/${officeRecId}/decision`, {
-    method: 'POST', body: { decision: 'Approved', remark: 'Should be blocked' }
+    method: 'POST', body: { decision: 'Rejected', remark: 'Duplicate hold should be blocked' }
   })).status, 409);
   assert.equal((await apiReq(instCookie, `/api/instructor/review-items/${instRecId}/decision`, {
-    method: 'POST', body: { decision: 'Approved', remark: 'Should be blocked' }
+    method: 'POST', body: { decision: 'Rejected', remark: 'Duplicate hold should be blocked' }
   })).status, 409);
 
-  // Seeded-fixture later outcome events verify append-only multi-event preservation (RH-007)
-  await pool.query(
-    `INSERT INTO processing_history_events (requirement_record_id, actor_user_id, previous_status, new_status, remark)
-     VALUES ($1, $2, 'Rejected', 'Approved', 'Seeded later approval outcome for TS-10.')`,
-    [officeRecId, rev.data.user.id]
-  );
-  await pool.query(
-    `INSERT INTO instructor_processing_history_events (instructor_record_id, actor_user_id, previous_status, new_status, remark)
-     VALUES ($1, $2, 'Rejected', 'Approved', 'Seeded later instructor approval outcome for TS-10.')`,
-    [instRecId, inst.data.user.id]
-  );
+  // Resolving deficiencies through the app creates append-only multi-event history (RH-007)
+  assert.equal((await apiReq(revCookie, `/api/staff/review-items/${officeRecId}/decision`, {
+    method: 'POST', body: { decision: 'Approved', remark: 'Deficiency resolved for TS-10.' }
+  })).status, 200);
+  assert.equal((await apiReq(instCookie, `/api/instructor/review-items/${instRecId}/decision`, {
+    method: 'POST', body: { decision: 'Approved', remark: 'Instructor deficiency resolved for TS-10.' }
+  })).status, 200);
+
+  // Once Approved, further changes are locked with 409
+  assert.equal((await apiReq(revCookie, `/api/staff/review-items/${officeRecId}/decision`, {
+    method: 'POST', body: { decision: 'Rejected', remark: 'Should be blocked after approval' }
+  })).status, 409);
+  assert.equal((await apiReq(instCookie, `/api/instructor/review-items/${instRecId}/decision`, {
+    method: 'POST', body: { decision: 'Rejected', remark: 'Should be blocked after approval' }
+  })).status, 409);
 
   const officeHistoryRows = (await pool.query(
     'SELECT previous_status, new_status, remark FROM processing_history_events WHERE requirement_record_id = $1 ORDER BY id ASC',

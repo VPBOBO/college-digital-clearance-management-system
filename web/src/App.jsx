@@ -49,8 +49,9 @@ function ReviewItem({ item, onDecision, busy }) {
   const [showReject, setShowReject] = useState(false);
   const needsStamp = (item.requirement_instructions || '').toLowerCase().includes('stamp');
   const isApproved = item.status === 'Approved';
+  const isActionRequired = item.status === 'Rejected';
   const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
-  const badgeLabel = isApproved && needsStamp ? 'Cleared & Stamped' : item.status;
+  const badgeLabel = isApproved && needsStamp ? 'Cleared & Stamped' : isActionRequired ? 'Action Required' : item.status;
   const decidedDate = item.decided_at ? String(item.decided_at).slice(0, 10) : '';
   return <article className="item-card">
     <div className="item-top">
@@ -73,18 +74,27 @@ function ReviewItem({ item, onDecision, busy }) {
       <span>
         <small>Sign-off ({item.is_mandatory ? 'Mandatory' : 'Optional'})</small>
         <b>{isApproved ? `Signed (${signMode})` : signMode}</b>
-        {decidedDate && <small>Decided: {decidedDate}</small>}
+        {decidedDate && <small>Updated: {decidedDate}</small>}
       </span>
     </div>
-    {item.latest_remark && <p className="instructions-note"><b>Recorded remark:</b> {item.latest_remark}</p>}
+    {item.latest_remark && <p className={`instructions-note${isActionRequired ? ' deficiency-callout' : ''}`}><b>{isActionRequired ? 'Deficiency note:' : 'Recorded note:'}</b> {item.latest_remark}</p>}
     {item.status === 'Pending' && <div className="decision-area">
       {showReject ? <div className="reject-box">
-        <label>Remark (optional)
+        <label>What does the student need to settle? (optional)
+          <small className="muted" style={{display:'block',marginTop:'2px',marginBottom:'6px'}}>The student will see this note and you can approve the item once it is resolved.</small>
           <QuickRemarkChips value={remark} onChange={setRemark} disabled={busy} />
-          <textarea rows="2" value={remark} onChange={e=>setRemark(e.target.value)} placeholder="Leave blank or add an optional note for the student…" />
+          <textarea rows="2" value={remark} onChange={e=>setRemark(e.target.value)} placeholder="e.g., Return borrowed book, settle balance, or submit missing form…" />
         </label>
-        <div className="button-row"><button className="danger" disabled={busy} onClick={()=>onDecision(item.record_id,'Rejected',remark)}>Confirm rejection</button><button className="secondary" onClick={()=>setShowReject(false)}>Cancel</button></div>
-      </div> : <div className="button-row"><button className="approve" disabled={busy} onClick={()=>onDecision(item.record_id,'Approved')}>{needsStamp ? 'Approve & Stamp' : 'Approve'}</button><button className="secondary" disabled={busy} onClick={()=>setShowReject(true)}>Reject</button></div>}
+        <div className="button-row"><button className="danger" disabled={busy} onClick={()=>onDecision(item.record_id,'Rejected',remark,'Pending')}>Mark Action Required</button><button className="secondary" onClick={()=>setShowReject(false)}>Cancel</button></div>
+      </div> : <div className="button-row"><button className="approve" disabled={busy} onClick={()=>onDecision(item.record_id,'Approved',undefined,'Pending')}>{needsStamp ? 'Approve & Stamp' : 'Approve'}</button><button className="secondary" disabled={busy} onClick={()=>setShowReject(true)}>Flag Deficiency</button></div>}
+    </div>}
+    {isActionRequired && <div className="decision-area">
+      <div className="resolve-box">
+        <p className="muted small-text" style={{margin:'0 0 8px 0'}}>On hold for student action. Once the student settles this deficiency, approve it below to clear them.</p>
+        <div className="button-row">
+          <button className="approve" disabled={busy} onClick={()=>onDecision(item.record_id,'Approved',null,'Rejected')}>{needsStamp ? 'Resolve & Stamp' : 'Resolve & Approve'}</button>
+        </div>
+      </div>
     </div>}
   </article>;
 }
@@ -104,26 +114,33 @@ function StaffDashboard({ user }) {
   }
   useEffect(()=>{load();},[filter]);
 
-  async function decide(recordId, decision, remark) {
+  async function decide(recordId, decision, remark, fromStatus) {
     setBusy(true); setMessage(''); setError('');
     try {
       await api(`/api/staff/review-items/${recordId}/decision`, {method:'POST',body:JSON.stringify({decision,remark})});
-      setMessage(`Requirement ${decision.toLowerCase()} successfully.`);
+      if (decision === 'Rejected') {
+        setMessage('Marked as Action Required. The student will see your note, and you can approve it under the Action Required filter once resolved.');
+      } else if (fromStatus === 'Rejected') {
+        setMessage('Deficiency resolved and requirement approved.');
+      } else {
+        setMessage('Requirement approved successfully.');
+      }
       await load();
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
 
+  const filterLabel = filter === 'Rejected' ? 'action required' : filter === 'All' ? 'review' : filter.toLowerCase();
   const pendingCount = useMemo(()=>items.filter(x=>x.status==='Pending').length,[items]);
   return <>
     <Header user={user} roleBadge="Staff Portal" onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}} />
     <main className="page-wrap">
-      <div className="page-heading"><div><p className="eyebrow">OFFICE REVIEW WORKSPACE</p><h1>Review requirements</h1><p className="muted">Only items assigned to your active office assignment are shown.</p></div><div className="counter"><strong>{pendingCount}</strong><span>{filter==='Pending'?'Pending in this view':'Pending shown'}</span></div></div>
-      <div className="toolbar"><label className="filter-label">Show<select value={filter} onChange={e=>setFilter(e.target.value)}><option>Pending</option><option>Approved</option><option>Rejected</option><option>All</option></select></label><button className="secondary" onClick={load} disabled={busy}>Refresh</button></div>
+      <div className="page-heading"><div><p className="eyebrow">OFFICE REVIEW WORKSPACE</p><h1>Review requirements</h1><p className="muted">Approve cleared students, or flag a deficiency so they know what to settle before you approve them.</p></div><div className="counter"><strong>{pendingCount}</strong><span>{filter==='Pending'?'Pending in this view':'Pending shown'}</span></div></div>
+      <div className="toolbar"><label className="filter-label">Show<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="Pending">Pending Review</option><option value="Rejected">Action Required (Deficiencies)</option><option value="Approved">Approved / Cleared</option><option value="All">All Requirements</option></select></label><button className="secondary" onClick={load} disabled={busy}>Refresh</button></div>
       {message && <div className="notice success">{message}</div>}
       {error && <div className="notice error">{error}</div>}
       {busy && <p className="muted">Loading…</p>}
-      {!busy && items.length===0 && <div className="empty"><div className="empty-icon">✓</div><h2>No {filter==='All'?'review':filter.toLowerCase()} items</h2><p className="muted">There are no items matching this filter for your office assignment.</p></div>}
+      {!busy && items.length===0 && <div className="empty"><div className="empty-icon">✓</div><h2>No {filterLabel} items</h2><p className="muted">There are no items matching this filter for your office assignment.</p></div>}
       <section className="item-list">{items.map(item=><ReviewItem key={item.record_id} item={item} onDecision={decide} busy={busy} />)}</section>
     </main>
   </>;
@@ -147,7 +164,7 @@ function StudentDashboard({ user }) {
       {busy && <p className="muted">Loading your clearance…</p>}
       {!busy && requests.length===0 && <div className="empty"><h2>No clearance request found</h2><p className="muted">Ask your administrator to assign a clearance template.</p></div>}
       <section className="student-requests">{requests.map(request=><article className="request-card" key={request.requestId}>
-        <div className="request-heading"><div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div><div className="request-actions"><button type="button" className="secondary no-print" onClick={()=>window.print()}>Print form</button><span className={`status ${request.completion.isComplete?'approved':'pending'}`}>{request.completion.displayLabel}</span></div></div>
+        <div className="request-heading"><div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div><div className="request-actions"><button type="button" className="secondary no-print" onClick={()=>window.print()}>Print form</button><span className={`status ${request.completion.isComplete?'approved':(request.completion.mandatoryRejected>0?'rejected':'pending')}`}>{request.completion.displayLabel}</span></div></div>
         {request.student && <dl className="student-form-meta">
           <div><dt>Name</dt><dd>{request.student.fullName || '—'}</dd></div>
           <div><dt>ID Number</dt><dd>{request.student.studentNumber || '—'}</dd></div>
@@ -157,20 +174,31 @@ function StudentDashboard({ user }) {
         </dl>}
         <div className="progress-line"><span style={{width:`${request.completion.mandatoryTotal ? request.completion.mandatoryApproved/request.completion.mandatoryTotal*100 : 0}%`}} /></div>
         <p className="muted small-text">{request.completion.mandatoryApproved} of {request.completion.mandatoryTotal} mandatory requirements approved</p>
+        {request.completion.mandatoryRejected > 0 && <div className="notice error" style={{margin:'0.75rem 0'}}>
+          <b>Action Required ({request.completion.mandatoryRejected} {request.completion.mandatoryRejected === 1 ? 'item' : 'items'}):</b> Settle the highlighted requirement(s) below with the listed office or instructor. Once resolved, they will update your status to <b>Approved</b> here.
+        </div>}
         {request.requirements.map(item=>{
           const needsStamp = /stamp/i.test(item.instructions || '');
           const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
+          const isActionRequired = item.status === 'Rejected';
           const statusKey = item.status.toLowerCase();
-          return <div className="student-item" key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`}>
+          const badgeText = item.status==='Approved'&&needsStamp ? 'Cleared & Stamped' : isActionRequired ? 'Action Required' : item.status;
+          return <div className={`student-item${isActionRequired ? ' student-item-action' : ''}`} key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`}>
             <div>
               <b>{item.requirementName}</b>
               <small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}{item.responsibleParty?` · ${item.responsibilityType==='INSTRUCTOR'?'Instructor':'Office'}: ${item.responsibleParty}`:''}{item.decidedAt?` · ${new Date(item.decidedAt).toLocaleDateString()}`:''}</small>
               {item.instructions && <small className="instructions-note">{item.instructions}</small>}
-              {item.remark && <small className="remark">Reviewer remark: {item.remark}</small>}
+              {isActionRequired ? (
+                <small className="remark">
+                  <b>What to settle:</b> {item.remark || `Coordinate with ${item.responsibleParty || 'this office/instructor'} to clear this requirement.`} — Once settled, they will mark this item Approved here.
+                </small>
+              ) : (
+                item.remark && <small className="remark">Reviewer note: {item.remark}</small>
+              )}
             </div>
             <div className="item-signoff">
-              <span className="print-sign-line">{item.status==='Approved'?`${item.status} · ${signMode}`:signMode}</span>
-              <span className={`status ${statusKey}`}>{item.status==='Approved'&&needsStamp?'Cleared & Stamped':item.status}</span>
+              <span className="print-sign-line">{item.status==='Approved'?`${badgeText} · ${signMode}`:signMode}</span>
+              <span className={`status ${statusKey}`}>{badgeText}</span>
             </div>
           </div>;
         })}

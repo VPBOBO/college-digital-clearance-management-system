@@ -197,7 +197,7 @@ export default function AdminDashboard({ user, Header }) {
                         <td>{cr.student_name} <code>({cr.student_number})</code></td>
                         <td>{cr.student_program_code_snapshot} — {cr.student_program_name_snapshot}</td>
                         <td>{cr.template_code_snapshot} · {cr.academic_period_label_snapshot}</td>
-                        <td>{cr.approved_count} approved / {cr.pending_count} pending / {cr.rejected_count} rejected ({cr.requirement_count} total)</td>
+                        <td>{cr.approved_count} approved / {cr.pending_count} pending / {cr.rejected_count} action required ({cr.requirement_count} total)</td>
                       </tr>
                     ))}
                   </tbody>
