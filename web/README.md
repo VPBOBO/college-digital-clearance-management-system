@@ -1,20 +1,16 @@
-# Staff Website
+# CDCMS Web Portal
 
-This is the React website used by the sample office reviewers.
+React + Vite web application serving the **System Administrator**, **Office Reviewer**, **Instructor**, and **Student** portals.
 
-Follow the repository's [Windows setup guide](../SETUP-WINDOWS.md) to install packages and start the backend first.
+## Local Development
 
-From this folder:
+Install dependencies and start the dev server (requires the backend running on `http://127.0.0.1:3000`):
 
-```powershell
-npm ci
-npm run dev
-```
+    npm ci
+    npm run dev
 
-Open <http://localhost:5173>. Sign in using `reviewer-a` or `reviewer-b`. The local demo password is `test123`.
+Open `http://localhost:5173` and sign in with password **`test123`** using `admin`, `librarian`, `inst-it301`, or `juan.delacruz`.
 
-To create a production build:
+## Production Build
 
-```powershell
-npm run build
-```
+    npm run build

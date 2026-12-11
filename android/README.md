@@ -1,22 +1,20 @@
-# Student Android App
+# CDCMS Android App
 
-This is the sample student app. It lets a student sign in and view their own fictional clearance items and progress.
+Android client for students and staff to sign in, inspect clearance progress and deficiency remarks, and export clearance slips via **Print / PDF** or **Share Slip**.
 
-For the first setup and build steps, see the repository's [Windows setup guide](../SETUP-WINDOWS.md).
+## Build Debug APK
 
-The project uses Java and the Gradle Wrapper. From this folder on Windows, build the debug app with:
+Linux / macOS:
 
-```powershell
-.\gradlew.bat assembleDebug
-```
+    ./gradlew assembleDebug
 
-## Backend address
+Windows:
 
-The app has an **API server URL** field on its sign-in screen:
+    .\gradlew.bat assembleDebug
 
-- Android emulator: `http://10.0.2.2:3000`
-- Physical phone using ADB reverse: `http://localhost:3000`
+## Server Connection & Demo Accounts
 
-For an emulator, change the field to `http://10.0.2.2:3000` before signing in. For a physical phone, connect ADB and run `adb reverse tcp:3000 tcp:3000`. The full Windows instructions are in [SETUP-WINDOWS.md](../SETUP-WINDOWS.md).
+- **USB / Emulator (`adb reverse tcp:3000 tcp:3000`):** Connects automatically to `http://127.0.0.1:3000`.
+- **Wi-Fi (Physical Device):** Start the backend with `ALLOW_LAN=YES`, expand **Server Connection** on the login screen, and enter your host machine's LAN IP (for example, `192.168.1.10`).
 
-Use `student-a` or `student-b` with the local demo password `test123`. This is for local fictional data only.
+Sign in with password **`test123`** using `juan.delacruz` (Student), `librarian` (Office Reviewer), or `inst-it301` (Course Instructor).

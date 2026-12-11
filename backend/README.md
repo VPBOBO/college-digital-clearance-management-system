@@ -1,25 +1,31 @@
-# Backend
+# CDCMS Backend API
 
-The backend is the part that connects the website and Android app to PostgreSQL. It handles sign-in, office access, review decisions, and student clearance status.
+Express + PostgreSQL API handling authentication, role- and ownership-based authorization, assignment-time requirement snapshots, append-only decision/audit history, and completion progress calculation.
 
-For first-time setup, follow the repository's [Windows setup guide](../SETUP-WINDOWS.md). It explains how to create the local database and start the API.
+## Setup & Local Server
 
-## Start the API
+    npm ci
+    cp .env.example .env
+    npm run db:setup
+    npm start
 
-From this folder:
+The API listens on `http://127.0.0.1:3000` (`GET /api/health`).
 
-```powershell
-npm start
-```
+## Demo Database Presets
 
-The local API address is <http://127.0.0.1:3000>. Its health check is <http://127.0.0.1:3000/api/health>.
+    npm run db:reset-demo                   # Reset to fresh (0/17 Pending)
+    npm run db:demo-state -- deficiency     # 2 Approved, 1 Rejected, 14 Pending
+    npm run db:demo-state -- almost-done    # 16/17 Approved, 1 Pending
 
-## Run backend unit tests
+## Automated Tests
 
-```powershell
-npm test
-```
+Unit tests:
 
-The owner reran the unit tests after the `test123` password-validation adjustment. The supplied 2026-11-08 terminal output reports 28 passed, 0 failed, and 0 skipped. The full output is not saved as a separate evidence file.
+    npm test
 
-The PostgreSQL integration tests use a separate `cdcms_test` database that is reset by the test suite. Read [TESTING.md](../TESTING.md) before running them. Never use `cdcms_dev` as the integration-test database.
+PostgreSQL integration and end-to-end acceptance suites (uses dedicated `cdcms_test*` scratch databases—never point `TEST_DATABASE_URL` at `cdcms_dev`):
+
+    npm run test:td-r09
+    npm run test:admin
+    npm run test:instructor
+    npm run test:p6
