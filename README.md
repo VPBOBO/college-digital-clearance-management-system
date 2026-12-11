@@ -36,7 +36,6 @@ Switch or reset the local `cdcms_dev` demo database at any time without restarti
 - [How to Use the Demo](HOW-TO-USE.md)
 - [Testing Guide](TESTING.md)
 - [Troubleshooting](TROUBLESHOOTING.md)
-- [Documentation Index](docs/README.md)
 
 ## Demo Accounts
 
@@ -57,7 +56,6 @@ The backend binds to localhost by default (`ALLOW_LAN=NO`). Enable `ALLOW_LAN=YE
     backend/    Express API, PostgreSQL migrations/seeds, demo state seeder, and tests
     scripts/    Local stack launcher (dev-up.sh) and 4-role health check (smoke-test.sh)
     web/        Web portal (Admin, Office Reviewer, Instructor, Student)
-    docs/       Architecture notes, specifications, and test records
 
 ## Environment & Testing
 
