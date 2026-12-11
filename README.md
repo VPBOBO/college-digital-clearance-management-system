@@ -30,13 +30,6 @@ Switch or reset the local `cdcms_dev` demo database at any time without restarti
     cd backend && npm run db:demo-state -- deficiency     # 2 Approved, 1 Rejected, 14 Pending
     cd backend && npm run db:demo-state -- almost-done    # 16/17 Approved, 1 Pending
 
-## Guides
-
-- [Windows Setup Guide](SETUP-WINDOWS.md)
-- [How to Use the Demo](HOW-TO-USE.md)
-- [Testing Guide](TESTING.md)
-- [Troubleshooting](TROUBLESHOOTING.md)
-
 ## Demo Accounts
 
 All seeded demo accounts use the password **`test123`**:
