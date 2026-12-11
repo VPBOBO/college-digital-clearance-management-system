@@ -61,6 +61,7 @@ async function main() {
   const syId = await ensureByCode('academic_years', 'label', 'SY-2026-2027', 'SY 2026-2027');
   await ensureByCode('terms', 'label', '1ST-SEM-2026-2027', '1st Semester', 'academic_year_id', syId);
   const regClassId = await ensureByCode('student_classifications', 'label', 'REGULAR', 'Regular');
+  const irregClassId = await ensureByCode('student_classifications', 'label', 'IRREGULAR', 'Irregular');
   const periodId = await ensureByCode('academic_periods', 'label', 'SY2026-2027-1ST', '1st Semester, SY 2026-2027');
   const bsitId = await ensureByCode('programs', 'name', 'BSIT', 'BS Information Technology', 'department_id', deptId);
   const bscsId = await ensureByCode('programs', 'name', 'BSCS', 'BS Computer Science', 'department_id', deptId);
@@ -112,49 +113,76 @@ async function main() {
   }
 
   stage = 'ensure subject adviser and instructors';
-  const faculty = [
-    ['adviser-it3a', 'Prof. Evelyn Garcia (Subject Adviser)', 'ADV-CLASS', 'Subject / Class Adviser', 'Verify clearance completeness and class attendance. (Signature)'],
-    ['inst-it301', 'Engr. Carlo Mendoza', 'IT-301', 'IT 301 - Systems Integration & Architecture', 'Submit final systems project and lab activities. (Signature)'],
-    ['inst-it302', 'Prof. Patricia Ramos', 'IT-302', 'IT 302 - Information Assurance & Security', 'Complete security audit lab and final exam. (Signature)'],
-    ['inst-it303', 'Mr. Kevin Dela Cruz', 'IT-303', 'IT 303 - Web Systems & Technologies', 'Submit deployed web app and source repository. (Signature)'],
-    ['inst-it304', 'Ms. Andrea Soriano', 'IT-304', 'IT 304 - Advanced Database Systems', 'Submit ERD, SQL scripts, and lab practical. (Signature)']
+  const facultyAccounts = [
+    ['adviser-it3a', 'Prof. Evelyn Garcia (Subject Adviser)'],
+    ['inst-it301', 'Engr. Carlo Mendoza'],
+    ['inst-it302', 'Prof. Patricia Ramos'],
+    ['inst-it303', 'Mr. Kevin Dela Cruz'],
+    ['inst-it304', 'Ms. Andrea Soriano'],
+    ['inst-it305', 'Engr. Paolo Villanueva'],
+    ['inst-cs201', 'Dr. Marco Bautista'],
+    ['inst-cs202', 'Prof. Clara Santos']
   ];
-  const facultyRows = [];
-  for (const [user, disp, code, label, instr] of faculty) {
+  const facultyIdByUser = {};
+  for (const [user, disp] of facultyAccounts) {
     const uid = await ensureAccount(user, disp);
     await ensureRole(uid, 'Instructor / Faculty Member');
-    facultyRows.push({ uid, code, label, instr });
+    facultyIdByUser[user] = uid;
   }
+
+  const subjects = {
+    'ADV-CLASS': { user: 'adviser-it3a', code: 'ADV-CLASS', label: 'Subject / Class Adviser', instr: 'Verify clearance completeness and class attendance. (Signature)' },
+    'IT-301':    { user: 'inst-it301',   code: 'IT-301',    label: 'IT 301 - Systems Integration & Architecture', instr: 'Submit final systems project and lab activities. (Signature)' },
+    'IT-302':    { user: 'inst-it302',   code: 'IT-302',    label: 'IT 302 - Information Assurance & Security', instr: 'Complete security audit lab and final exam. (Signature)' },
+    'IT-303':    { user: 'inst-it303',   code: 'IT-303',    label: 'IT 303 - Web Systems & Technologies', instr: 'Submit deployed web app and source repository. (Signature)' },
+    'IT-304':    { user: 'inst-it304',   code: 'IT-304',    label: 'IT 304 - Advanced Database Systems', instr: 'Submit ERD, SQL scripts, and lab practical. (Signature)' },
+    'IT-305':    { user: 'inst-it305',   code: 'IT-305',    label: 'IT 305 - Mobile Application Development', instr: 'Demo working Android APK and final presentation. (Signature)' },
+    'CS-201':    { user: 'inst-cs201',   code: 'CS-201',    label: 'CS 201 - Data Structures & Algorithms', instr: 'Submit algorithm benchmarks and final machine problem. (Signature)' },
+    'CS-202':    { user: 'inst-cs202',   code: 'CS-202',    label: 'CS 202 - Operating Systems', instr: 'Complete process scheduling lab and oral defense. (Signature)' },
+    'CS-203':    { user: 'inst-it301',   code: 'CS-203',    label: 'CS 203 - Computer Architecture', instr: 'Submit assembly lab portfolio and final exam. (Signature)' }
+  };
 
   stage = 'ensure students and assign clearance';
   const students = [
-    ['juan.delacruz', '2024-00123', 'Juan Dela Cruz', bsitId, '3rd Year', '0917-555-0142'],
-    ['maria.reyes', '2024-00456', 'Maria Clara Reyes', bscsId, '2nd Year', '0918-555-0198']
+    // Regular BSIT student: 5 distinct subjects with 5 distinct instructors + Class Adviser (18 mandatory items)
+    {
+      user: 'juan.delacruz', stuNo: '2024-00123', fullName: 'Juan Dela Cruz',
+      progId: bsitId, classId: regClassId, yearLevel: '3rd Year', contact: '0917-555-0142',
+      subjectCodes: ['ADV-CLASS', 'IT-301', 'IT-302', 'IT-303', 'IT-304', 'IT-305']
+    },
+    // Irregular BSCS student: 4 subjects across 3 instructors (inst-it301 teaches both IT-301 & CS-203) + Class Adviser (17 mandatory items)
+    {
+      user: 'maria.reyes', stuNo: '2024-00456', fullName: 'Maria Clara Reyes',
+      progId: bscsId, classId: irregClassId, yearLevel: '2nd Year', contact: '0918-555-0198',
+      subjectCodes: ['ADV-CLASS', 'CS-201', 'CS-202', 'IT-301', 'CS-203']
+    }
   ];
 
-  for (const [user, stuNo, fullName, progId, yearLevel, contact] of students) {
-    const uid = await ensureAccount(user, fullName);
+  for (const s of students) {
+    const uid = await ensureAccount(s.user, s.fullName);
     await ensureRole(uid, 'Student');
     await pool.query(
       `INSERT INTO student_profiles (user_id, student_number, full_name, program_id, classification_id, year_level, contact_number, is_active)
        VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
        ON CONFLICT (student_number) DO UPDATE
-         SET year_level = COALESCE(student_profiles.year_level, EXCLUDED.year_level),
+         SET classification_id = EXCLUDED.classification_id,
+             year_level = COALESCE(student_profiles.year_level, EXCLUDED.year_level),
              contact_number = COALESCE(student_profiles.contact_number, EXCLUDED.contact_number)`,
-      [uid, stuNo, fullName, progId, regClassId, yearLevel, contact]
+      [uid, s.stuNo, s.fullName, s.progId, s.classId, s.yearLevel, s.contact]
     );
-    const spId = (await pool.query('SELECT id FROM student_profiles WHERE student_number = $1', [stuNo])).rows[0].id;
-    for (const f of facultyRows) {
+    const spId = (await pool.query('SELECT id FROM student_profiles WHERE student_number = $1', [s.stuNo])).rows[0].id;
+    for (const code of s.subjectCodes) {
+      const subj = subjects[code];
       await pool.query(
         `INSERT INTO instructor_student_assignments
            (instructor_user_id, student_profile_id, academic_period_id, assignment_code, assignment_label, instructions, is_mandatory, remark_required_on_reject, is_active)
          VALUES ($1, $2, $3, $4, $5, $6, TRUE, 'OPTIONAL', TRUE)
          ON CONFLICT (instructor_user_id, student_profile_id, academic_period_id, assignment_code) DO NOTHING`,
-        [f.uid, spId, periodId, f.code, f.label, f.instr]
+        [facultyIdByUser[subj.user], spId, periodId, subj.code, subj.label, subj.instr]
       );
     }
     const res = await assignClearanceForStudent(pool, { studentProfileId: spId, templateId });
-    console.log(`${fullName} (${user}): request #${res.requestId}, ${res.assignedRequirementCount} items (${res.assignedOfficeRequirementCount} offices/orgs + ${res.assignedInstructorRequirementCount} subjects/adviser)`);
+    console.log(`${s.fullName} (${s.user}): request #${res.requestId}, ${res.assignedRequirementCount} items (${res.assignedOfficeRequirementCount} offices/orgs + ${res.assignedInstructorRequirementCount} subjects/adviser)`);
   }
 
   console.log(`Campus demo data ready in ${databaseName}. New accounts: ${createdAccounts.length}.`);

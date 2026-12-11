@@ -92,7 +92,7 @@ try {
     }
 
     if (mode === 'almost-done') {
-      // Approve every instructor item and every office item EXCEPT the librarian item (16/17)
+      // Approve every instructor item and every office item EXCEPT the librarian item (17/18)
       const instItems = (await client.query(`
         SELECT id, instructor_user_id
           FROM instructor_clearance_records

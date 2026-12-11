@@ -26,9 +26,9 @@ Verify all 4 role APIs, Web UI reachability, and attached Android devices:
 
 Switch or reset the local `cdcms_dev` demo database at any time without restarting the server:
 
-    cd backend && npm run db:reset-demo                   # Reset to fresh (0/17 Pending)
+    cd backend && npm run db:reset-demo                   # Reset to fresh (0/18 Pending)
     cd backend && npm run db:demo-state -- deficiency     # 2 Approved, 1 Rejected, 14 Pending
-    cd backend && npm run db:demo-state -- almost-done    # 16/17 Approved, 1 Pending
+    cd backend && npm run db:demo-state -- almost-done    # 17/18 Approved, 1 Pending
 
 ## Demo Accounts
 

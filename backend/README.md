@@ -13,9 +13,9 @@ The API listens on `http://127.0.0.1:3000` (`GET /api/health`).
 
 ## Demo Database Presets
 
-    npm run db:reset-demo                   # Reset to fresh (0/17 Pending)
+    npm run db:reset-demo                   # Reset to fresh (0/18 Pending)
     npm run db:demo-state -- deficiency     # 2 Approved, 1 Rejected, 14 Pending
-    npm run db:demo-state -- almost-done    # 16/17 Approved, 1 Pending
+    npm run db:demo-state -- almost-done    # 17/18 Approved, 1 Pending
 
 ## Automated Tests
 
