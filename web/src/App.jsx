@@ -47,17 +47,36 @@ function Header({ user, onLogout, roleBadge = 'Portal' }) {
 function ReviewItem({ item, onDecision, busy }) {
   const [remark, setRemark] = useState('');
   const [showReject, setShowReject] = useState(false);
+  const needsStamp = (item.requirement_instructions || '').toLowerCase().includes('stamp');
+  const isApproved = item.status === 'Approved';
+  const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
+  const badgeLabel = isApproved && needsStamp ? 'Cleared & Stamped' : item.status;
+  const decidedDate = item.decided_at ? String(item.decided_at).slice(0, 10) : '';
   return <article className="item-card">
     <div className="item-top">
       <div><span className="code">{item.requirement_code}</span><h3>{item.requirement_name}</h3></div>
-      <span className={`status ${item.status.toLowerCase()}`}>{item.status}</span>
+      <span className={`status ${item.status.toLowerCase()}`}>{badgeLabel}</span>
     </div>
     {item.requirement_instructions && <p className="instructions-note"><b>Instructions:</b> {item.requirement_instructions}</p>}
     <div className="item-meta">
-      <span><small>Student</small><b>{item.student_name}</b><small>{item.student_number} · {item.program_name}</small></span>
-      <span><small>Responsible office</small><b>{item.office_name}</b></span>
-      <span><small>Requirement type</small><b>{item.is_mandatory ? 'Mandatory' : 'Optional'}</b></span>
+      <span>
+        <small>Student</small>
+        <b>{item.student_name}</b>
+        <small>{[item.student_number, item.program_name, item.year_level].filter(Boolean).join(' · ')}</small>
+        {item.contact_number && <small>Contact: {item.contact_number}</small>}
+      </span>
+      <span>
+        <small>Responsible office</small>
+        <b>{item.office_name}</b>
+        {item.academic_period && <small>{item.academic_period}</small>}
+      </span>
+      <span>
+        <small>Sign-off ({item.is_mandatory ? 'Mandatory' : 'Optional'})</small>
+        <b>{isApproved ? `Signed (${signMode})` : signMode}</b>
+        {decidedDate && <small>Decided: {decidedDate}</small>}
+      </span>
     </div>
+    {item.latest_remark && <p className="instructions-note"><b>Recorded remark:</b> {item.latest_remark}</p>}
     {item.status === 'Pending' && <div className="decision-area">
       {showReject ? <div className="reject-box">
         <label>Remark (optional)
@@ -65,7 +84,7 @@ function ReviewItem({ item, onDecision, busy }) {
           <textarea rows="2" value={remark} onChange={e=>setRemark(e.target.value)} placeholder="Leave blank or add an optional note for the student…" />
         </label>
         <div className="button-row"><button className="danger" disabled={busy} onClick={()=>onDecision(item.record_id,'Rejected',remark)}>Confirm rejection</button><button className="secondary" onClick={()=>setShowReject(false)}>Cancel</button></div>
-      </div> : <div className="button-row"><button className="approve" disabled={busy} onClick={()=>onDecision(item.record_id,'Approved')}>Approve</button><button className="secondary" disabled={busy} onClick={()=>setShowReject(true)}>Reject</button></div>}
+      </div> : <div className="button-row"><button className="approve" disabled={busy} onClick={()=>onDecision(item.record_id,'Approved')}>{needsStamp ? 'Approve & Stamp' : 'Approve'}</button><button className="secondary" disabled={busy} onClick={()=>setShowReject(true)}>Reject</button></div>}
     </div>}
   </article>;
 }

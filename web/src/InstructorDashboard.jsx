@@ -29,6 +29,12 @@ function InstructorReviewItem({ item, onDecision, busy }) {
     }
   }
 
+  const needsStamp = (item.requirement_instructions || '').toLowerCase().includes('stamp');
+  const isApproved = item.status === 'Approved';
+  const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
+  const badgeLabel = isApproved && needsStamp ? 'Cleared & Stamped' : item.status;
+  const decidedDate = item.decided_at ? String(item.decided_at).slice(0, 10) : '';
+
   return (
     <article className="item-card">
       <div className="item-top">
@@ -36,7 +42,7 @@ function InstructorReviewItem({ item, onDecision, busy }) {
           <span className="code">{item.requirement_code}</span>
           <h3>{item.requirement_name}</h3>
         </div>
-        <span className={`status ${item.status.toLowerCase()}`}>{item.status}</span>
+        <span className={`status ${item.status.toLowerCase()}`}>{badgeLabel}</span>
       </div>
 
       {item.requirement_instructions && (
@@ -47,15 +53,17 @@ function InstructorReviewItem({ item, onDecision, busy }) {
         <span>
           <small>Student</small>
           <b>{item.student_name}</b>
-          <small>{item.student_number} · {item.program_name}</small>
+          <small>{[item.student_number, item.program_name, item.year_level].filter(Boolean).join(' · ')}</small>
+          {item.contact_number && <small>Contact: {item.contact_number}</small>}
         </span>
         <span>
           <small>Academic period</small>
           <b>{item.academic_period}</b>
         </span>
         <span>
-          <small>Requirement type</small>
-          <b>{item.is_mandatory ? 'Mandatory' : 'Optional'}</b>
+          <small>Sign-off ({item.is_mandatory ? 'Mandatory' : 'Optional'})</small>
+          <b>{isApproved ? `Signed (${signMode})` : signMode}</b>
+          {decidedDate && <small>Decided: {decidedDate}</small>}
         </span>
       </div>
 
@@ -95,7 +103,7 @@ function InstructorReviewItem({ item, onDecision, busy }) {
                 disabled={busy}
                 onClick={() => onDecision(item.record_id, 'Approved')}
               >
-                Approve
+                {needsStamp ? 'Approve & Stamp' : 'Approve'}
               </button>
               <button className="secondary" disabled={busy} onClick={() => setShowReject(true)}>
                 Reject
