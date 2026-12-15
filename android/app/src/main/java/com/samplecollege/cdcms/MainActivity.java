@@ -2,9 +2,11 @@ package com.samplecollege.cdcms;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.content.SharedPreferences;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
@@ -17,6 +19,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -37,6 +40,7 @@ public class MainActivity extends Activity {
     private EditText apiBaseInput;
     private EditText usernameInput;
     private EditText passwordInput;
+    private Button signInBtn;
     private TextView statusBanner;
     private LinearLayout workspaceBody;
 
@@ -48,6 +52,8 @@ public class MainActivity extends Activity {
     private static final String KEY_SERVER = "server_url";
     private TextView serverStatusView;
     private String lastUsername = "";
+    private int sessionGeneration = 0;
+    private boolean isSigningIn = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,11 +65,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        executor.shutdown();
+        sessionGeneration++;
+        executor.shutdownNow();
         super.onDestroy();
     }
 
     private void showLogin(String initialNotice) {
+        sessionGeneration++;
+        isSigningIn = false;
+
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(UiKit.BG_PAGE);
         scroll.setFillViewport(true);
@@ -85,14 +95,26 @@ public class MainActivity extends Activity {
 
         card.addView(UiKit.text(this, "Username", 12, true, UiKit.TEXT_DARK));
         usernameInput = UiKit.input(this, "e.g. juan.delacruz, librarian, inst-it301", false);
+        usernameInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
         usernameInput.setText(lastUsername);
         card.addView(usernameInput, UiKit.spaced(this, 0, 6, 0, 14));
 
         card.addView(UiKit.text(this, "Password", 12, true, UiKit.TEXT_DARK));
         passwordInput = UiKit.input(this, "Enter password", true);
+        passwordInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        passwordInput.setOnEditorActionListener((v, actionId, event) -> {
+            boolean isSubmit = actionId == EditorInfo.IME_ACTION_DONE
+                || actionId == EditorInfo.IME_ACTION_GO
+                || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN);
+            if (isSubmit) {
+                handleSignIn();
+                return true;
+            }
+            return false;
+        });
         card.addView(passwordInput, UiKit.spaced(this, 0, 6, 0, 18));
 
-        Button signInBtn = UiKit.button(this, "Sign in", UiKit.PRIMARY, 0xFFFFFFFF);
+        signInBtn = UiKit.button(this, "Sign in", UiKit.PRIMARY, 0xFFFFFFFF);
         signInBtn.setOnClickListener(v -> handleSignIn());
         card.addView(signInBtn);
 
@@ -154,6 +176,7 @@ public class MainActivity extends Activity {
     }
 
     private void probeServer(String preferred, boolean allowFallback) {
+        final int gen = sessionGeneration;
         if (serverStatusView != null) {
             serverStatusView.setText("Connecting to server…");
             serverStatusView.setTextColor(UiKit.TEXT_MUTED);
@@ -162,7 +185,7 @@ public class MainActivity extends Activity {
             String found = allowFallback ? api.autoDetectServer(preferred)
                 : (api.ping(preferred) ? ApiClient.normalizeUrl(preferred) : null);
             runOnUiThread(() -> {
-                if (serverStatusView == null) return;
+                if (isFinishing() || isDestroyed() || gen != sessionGeneration || serverStatusView == null) return;
                 if (found != null) {
                     api.setBaseUrl(found);
                     if (apiBaseInput != null) apiBaseInput.setText(found);
@@ -178,6 +201,7 @@ public class MainActivity extends Activity {
     }
 
     private void handleSignIn() {
+        if (isSigningIn) return;
         final String base = ApiClient.normalizeUrl(apiBaseInput.getText().toString());
         final String username = usernameInput.getText().toString().trim();
         final String password = passwordInput.getText().toString();
@@ -186,6 +210,10 @@ public class MainActivity extends Activity {
             setStatus("Enter your username and password.", true);
             return;
         }
+
+        isSigningIn = true;
+        if (signInBtn != null) signInBtn.setEnabled(false);
+        final int gen = sessionGeneration;
 
         lastUsername = username;
         if (!base.isEmpty()) {
@@ -204,6 +232,8 @@ public class MainActivity extends Activity {
                     throw new Exception("No supported role is assigned to this account.");
                 }
                 runOnUiThread(() -> {
+                    isSigningIn = false;
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration) return;
                     currentUser = user;
                     availableRoles = roles;
                     activeRole = roles.get(0);
@@ -212,7 +242,12 @@ public class MainActivity extends Activity {
                     loadActiveRoleData();
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> setStatus("Sign-in failed: " + ApiClient.safeMessage(e), true));
+                runOnUiThread(() -> {
+                    isSigningIn = false;
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration) return;
+                    if (signInBtn != null) signInBtn.setEnabled(true);
+                    setStatus("Sign-in failed: " + ApiClient.safeMessage(e), true);
+                });
             }
         });
     }
@@ -254,28 +289,37 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 20), UiKit.dp(this, 16), UiKit.dp(this, 28));
+        root.setPadding(UiKit.dp(this, 16), UiKit.dp(this, 16), UiKit.dp(this, 16), UiKit.dp(this, 24));
         scroll.addView(root);
         setContentView(scroll);
 
-        // Top header bar
+        // Compact top bar: role badge + display name + Sign out chip
         LinearLayout topRow = new LinearLayout(this);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
         topRow.addView(
-            UiKit.badge(this, shortRoleLabel(activeRole).toUpperCase(), UiKit.PRIMARY, UiKit.PRIMARY_SOFT),
+            UiKit.badge(this, shortRoleLabel(activeRole).toUpperCase(Locale.US), UiKit.PRIMARY, UiKit.PRIMARY_SOFT),
             UiKit.wrapSpaced(this, 0, 0, 8, 0)
         );
-        topRow.addView(
-            UiKit.text(this, currentUser.optString("displayName", lastUsername), 13, true, UiKit.TEXT_MUTED),
-            UiKit.weightSpaced(this, 0, 0, 0, 0, 1f)
-        );
+        TextView userLabel = UiKit.text(this, currentUser.optString("displayName", lastUsername), 13, true, UiKit.TEXT_MUTED);
+        userLabel.setSingleLine(true);
+        userLabel.setEllipsize(TextUtils.TruncateAt.END);
+        topRow.addView(userLabel, UiKit.weightSpaced(this, 0, 0, 8, 0, 1f));
+        Button signOutBtn = UiKit.outlineChip(this, "Sign out");
+        topRow.addView(signOutBtn);
         root.addView(topRow);
 
-        root.addView(
-            UiKit.text(this, workspaceHeading(activeRole), 26, true, UiKit.TEXT_DARK),
-            UiKit.spaced(this, 0, 6, 0, 10)
+        // Heading row with compact Refresh chip on the right
+        LinearLayout headingRow = new LinearLayout(this);
+        headingRow.setOrientation(LinearLayout.HORIZONTAL);
+        headingRow.setGravity(Gravity.CENTER_VERTICAL);
+        headingRow.addView(
+            UiKit.text(this, workspaceHeading(activeRole), 24, true, UiKit.TEXT_DARK),
+            UiKit.weightSpaced(this, 0, 0, 8, 0, 1f)
         );
+        Button refreshBtn = UiKit.chip(this, "Refresh", true);
+        headingRow.addView(refreshBtn);
+        root.addView(headingRow, UiKit.spaced(this, 0, 8, 0, 10));
 
         // Role switcher when an account has 2+ roles
         if (availableRoles.size() > 1) {
@@ -299,21 +343,15 @@ public class MainActivity extends Activity {
             root.addView(roleScroll, UiKit.spaced(this, 0, 0, 0, 10));
         }
 
-        // Action bar
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button refreshBtn = UiKit.button(this, "Refresh", UiKit.PRIMARY, 0xFFFFFFFF);
-        Button signOutBtn = UiKit.button(this, "Sign out", UiKit.BG_CARD, UiKit.TEXT_DARK);
-        actions.addView(refreshBtn, UiKit.weightSpaced(this, 0, 0, 6, 0, 1f));
-        actions.addView(signOutBtn, UiKit.weightSpaced(this, 6, 0, 0, 0, 1f));
-        root.addView(actions, UiKit.spaced(this, 0, 0, 0, 8));
-
         refreshBtn.setOnClickListener(v -> loadActiveRoleData());
         signOutBtn.setOnClickListener(v -> {
+            sessionGeneration++;
+            signOutBtn.setEnabled(false);
             setStatus("Signing out…", false);
             executor.execute(() -> {
                 api.logout();
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     currentUser = null;
                     showLogin("Signed out. In-memory session cleared.");
                 });
@@ -321,6 +359,7 @@ public class MainActivity extends Activity {
         });
 
         statusBanner = UiKit.text(this, "", 12, false, UiKit.TEXT_MUTED);
+        statusBanner.setVisibility(View.GONE);
         root.addView(statusBanner, UiKit.spaced(this, 2, 0, 0, 10));
 
         workspaceBody = new LinearLayout(this);
@@ -329,7 +368,8 @@ public class MainActivity extends Activity {
     }
 
     private void loadActiveRoleData() {
-        setStatus("Loading " + shortRoleLabel(activeRole).toLowerCase() + " workspace…", false);
+        final int gen = ++sessionGeneration;
+        setStatus("Loading " + shortRoleLabel(activeRole).toLowerCase(Locale.US) + " workspace…", false);
         final String role = activeRole;
         final String filter = staffFilter;
 
@@ -338,6 +378,7 @@ public class MainActivity extends Activity {
                 if (ROLE_STUDENT.equals(role)) {
                     JSONObject data = api.getStudentClearances();
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                         setStatus("", false);
                         StudentWorkspaceView.render(this, workspaceBody, data);
                     });
@@ -347,6 +388,7 @@ public class MainActivity extends Activity {
                         : StaffReviewView.Mode.INSTRUCTOR;
                     JSONObject data = api.getReviewItems(mode.endpointBase, filter);
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                         setStatus("", false);
                         StaffReviewView.render(this, workspaceBody, mode, filter, data, new StaffReviewView.Actions() {
                             @Override
@@ -364,23 +406,29 @@ public class MainActivity extends Activity {
                 } else if (ROLE_ADMIN.equals(role)) {
                     JSONObject summary = api.getAdminOverview();
                     runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                         setStatus("", false);
                         AdminOverviewView.render(this, workspaceBody, summary, api.getBaseUrl());
                     });
                 }
             } catch (Exception e) {
-                runOnUiThread(() -> setStatus("Could not load data: " + ApiClient.safeMessage(e), true));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration) return;
+                    setStatus("Could not load data: " + ApiClient.safeMessage(e), true);
+                });
             }
         });
     }
 
     private void submitStaffDecision(StaffReviewView.Mode mode, String recordId, String decision, String remark) {
-        setStatus("Submitting " + decision.toLowerCase() + " decision…", false);
+        final int gen = ++sessionGeneration;
+        setStatus("Submitting " + decision.toLowerCase(Locale.US) + " decision…", false);
         executor.execute(() -> {
             try {
                 api.submitDecision(mode.endpointBase, recordId, decision, remark);
                 JSONObject refreshed = api.getReviewItems(mode.endpointBase, staffFilter);
                 runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                     setStatus("Decision saved: " + decision + ".", false);
                     StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, new StaffReviewView.Actions() {
                         @Override
@@ -396,14 +444,19 @@ public class MainActivity extends Activity {
                     });
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> setStatus("Decision failed: " + ApiClient.safeMessage(e), true));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration) return;
+                    setStatus("Decision failed: " + ApiClient.safeMessage(e), true);
+                });
             }
         });
     }
 
     private void setStatus(String message, boolean isError) {
         if (statusBanner == null) return;
-        statusBanner.setText(message == null ? "" : message);
+        String clean = message == null ? "" : message.trim();
+        statusBanner.setText(clean);
         statusBanner.setTextColor(isError ? UiKit.REJECT : UiKit.TEXT_MUTED);
+        statusBanner.setVisibility(clean.isEmpty() ? View.GONE : View.VISIBLE);
     }
 }

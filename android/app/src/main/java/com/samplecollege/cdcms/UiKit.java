@@ -101,7 +101,7 @@ public final class UiKit {
         btn.setTextColor(textColor);
         btn.setBackground(roundedBg(ctx, bgColor, bgColor == BG_CARD ? BORDER : 0, 10));
         btn.setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10));
-        btn.setMinHeight(dp(ctx, 44));
+        btn.setMinHeight(dp(ctx, 48));
         return btn;
     }
 
@@ -113,11 +113,39 @@ public final class UiKit {
         btn.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
         btn.setTextColor(active ? 0xFFFFFFFF : PRIMARY);
         btn.setBackground(roundedBg(ctx, active ? PRIMARY : PRIMARY_SOFT, active ? 0 : BORDER, 20));
+        btn.setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 12), dp(ctx, 7));
+        btn.setMinHeight(dp(ctx, 36));
+        btn.setMinWidth(0);
+        btn.setMinimumWidth(0);
+        return btn;
+    }
+
+    public static Button outlineChip(Context ctx, String label) {
+        Button btn = new Button(ctx);
+        btn.setText(label);
+        btn.setAllCaps(false);
+        btn.setTextSize(12);
+        btn.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        btn.setTextColor(TEXT_DARK);
+        btn.setBackground(roundedBg(ctx, BG_CARD, BORDER, 20));
         btn.setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6));
         btn.setMinHeight(dp(ctx, 34));
         btn.setMinWidth(0);
         btn.setMinimumWidth(0);
         return btn;
+    }
+
+    public static LinearLayout sectionHeader(Context ctx, String title, String meta, int metaColor) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(ctx, 10), dp(ctx, 7), dp(ctx, 10), dp(ctx, 7));
+        row.setBackground(roundedBg(ctx, BG_SUBTLE, 0, 8));
+        row.addView(text(ctx, title, 12, true, TEXT_DARK), weightSpaced(ctx, 0, 0, 8, 0, 1f));
+        if (meta != null && !meta.isEmpty()) {
+            row.addView(text(ctx, meta, 11, true, metaColor));
+        }
+        return row;
     }
 
     public static EditText input(Context ctx, String hint, boolean password) {
@@ -190,6 +218,15 @@ public final class UiKit {
         );
         p.setMargins(dp(ctx, l), dp(ctx, t), dp(ctx, r), dp(ctx, b));
         return p;
+    }
+
+    public static String formatTimestamp(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.length() >= 16 && (s.charAt(10) == 'T' || s.charAt(10) == ' ')) {
+            return s.substring(0, 10) + " · " + s.substring(11, 16);
+        }
+        return s.length() >= 10 ? s.substring(0, 10) : s;
     }
 
     public static String optText(JSONObject obj, String... keys) {

@@ -3,15 +3,19 @@ package com.samplecollege.cdcms;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.net.URI;
+import java.util.Locale;
 
 /**
  * Mobile overview for System Administrators: live system counts, recent audit events,
@@ -47,21 +51,47 @@ public final class AdminOverviewView {
         row.addView(statCard(ctx, String.valueOf(requestCount), "Clearance requests"), UiKit.weightSpaced(ctx, 6, 0, 0, 0, 1f));
         container.addView(row, UiKit.spaced(ctx, 0, 0, 0, 12));
 
-        // Web portal handoff card
+        // Web portal handoff card (URL editor tucked behind Change URL toggle)
         LinearLayout portalCard = UiKit.card(ctx);
-        portalCard.addView(UiKit.text(ctx, "Full Admin Portal", 16, true, UiKit.TEXT_DARK));
+        LinearLayout portalHeader = new LinearLayout(ctx);
+        portalHeader.setOrientation(LinearLayout.HORIZONTAL);
+        portalHeader.setGravity(Gravity.CENTER_VERTICAL);
+        portalHeader.addView(UiKit.text(ctx, "Full Admin Portal", 16, true, UiKit.TEXT_DARK), UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
+        Button editUrlBtn = UiKit.outlineChip(ctx, "Change URL");
+        portalHeader.addView(editUrlBtn);
+        portalCard.addView(portalHeader);
+
+        String defaultWebUrl = deriveWebUrl(apiBaseUrl);
         portalCard.addView(
-            UiKit.text(ctx, "Use the web portal in your mobile or desktop browser to manage catalogs, templates, users, and assignments.", 13, false, UiKit.TEXT_MUTED),
-            UiKit.spaced(ctx, 0, 4, 0, 10)
+            UiKit.text(ctx, "Manage catalogs, templates, users, and subject assignments in the web portal.", 13, false, UiKit.TEXT_MUTED),
+            UiKit.spaced(ctx, 0, 4, 0, 6)
         );
+        TextView urlCaption = UiKit.text(ctx, "Target: " + defaultWebUrl, 12, false, UiKit.TEXT_MUTED);
+        portalCard.addView(urlCaption, UiKit.spaced(ctx, 0, 0, 0, 10));
+
         EditText webUrlInput = UiKit.input(ctx, "http://localhost:5173", false);
-        webUrlInput.setText(deriveWebUrl(apiBaseUrl));
+        webUrlInput.setText(defaultWebUrl);
+        webUrlInput.setVisibility(View.GONE);
         portalCard.addView(webUrlInput, UiKit.spaced(ctx, 0, 0, 0, 10));
+
+        editUrlBtn.setOnClickListener(v -> {
+            boolean open = webUrlInput.getVisibility() == View.VISIBLE;
+            webUrlInput.setVisibility(open ? View.GONE : View.VISIBLE);
+            editUrlBtn.setText(open ? "Change URL" : "Hide URL");
+            if (open) {
+                String current = webUrlInput.getText().toString().trim();
+                urlCaption.setText("Target: " + (current.isEmpty() ? defaultWebUrl : current));
+            }
+        });
 
         Button openBtn = UiKit.button(ctx, "Open Web Portal in Browser", UiKit.PRIMARY, 0xFFFFFFFF);
         openBtn.setOnClickListener(v -> {
             String target = webUrlInput.getText().toString().trim();
-            if (target.isEmpty()) return;
+            if (target.isEmpty()) target = defaultWebUrl;
+            String lower = target.toLowerCase(Locale.US);
+            if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+                target = "http://" + target;
+            }
             try {
                 ctx.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));
             } catch (Exception e) {
@@ -90,7 +120,8 @@ public final class AdminOverviewView {
                 String actor = UiKit.optText(ev, "actor_username", "actor_display_name");
                 String headline = action.isEmpty() ? "Admin event" : action + (target.isEmpty() ? "" : " · " + target);
                 auditCard.addView(UiKit.text(ctx, headline, 13, true, UiKit.TEXT_DARK));
-                String detail = (actor.isEmpty() ? "" : "By " + actor + " · ") + UiKit.optText(ev, "created_at");
+                String when = UiKit.formatTimestamp(UiKit.optText(ev, "created_at"));
+                String detail = (actor.isEmpty() ? "" : "By " + actor + (when.isEmpty() ? "" : " · ")) + when;
                 if (!detail.isEmpty()) {
                     auditCard.addView(UiKit.text(ctx, detail, 11, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 2, 0, 0));
                 }

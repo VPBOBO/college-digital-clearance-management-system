@@ -54,6 +54,7 @@ public final class StaffReviewView {
         if ("Rejected".equals(status)) return "Action Required";
         return status;
     }
+
     private static final String[] QUICK_REMARKS = {
         "Incomplete requirements",
         "Missing submission",
@@ -73,6 +74,45 @@ public final class StaffReviewView {
     ) {
         container.removeAllViews();
 
+        List<JSONObject> allItems = new ArrayList<>();
+        JSONArray items = payload == null ? null : payload.optJSONArray("items");
+        if (items != null) {
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item != null) allItems.add(item);
+            }
+        }
+
+        // Show shared context once when uniform; fall back to per-card display when multi-office or multi-term
+        String sharedOwner = "";
+        String sharedPeriod = "";
+        boolean uniformOwner = true;
+        boolean uniformPeriod = true;
+        if (!allItems.isEmpty()) {
+            sharedOwner = UiKit.optText(allItems.get(0), mode.ownerField);
+            sharedPeriod = UiKit.optText(allItems.get(0), "academic_period");
+            for (int i = 1; i < allItems.size(); i++) {
+                JSONObject it = allItems.get(i);
+                if (!sharedOwner.equals(UiKit.optText(it, mode.ownerField))) uniformOwner = false;
+                if (!sharedPeriod.equals(UiKit.optText(it, "academic_period"))) uniformPeriod = false;
+            }
+            StringBuilder ctxLine = new StringBuilder();
+            if (uniformOwner && !sharedOwner.isEmpty()) ctxLine.append(sharedOwner);
+            if (uniformPeriod && !sharedPeriod.isEmpty()) {
+                if (ctxLine.length() > 0) ctxLine.append(" · ");
+                ctxLine.append(sharedPeriod);
+            }
+            if (ctxLine.length() > 0) {
+                container.addView(
+                    UiKit.text(ctx, ctxLine.toString(), 12, false, UiKit.TEXT_MUTED),
+                    UiKit.spaced(ctx, 2, 0, 0, 8)
+                );
+            }
+        }
+
+        final boolean showCardOwner = !uniformOwner;
+        final boolean showCardPeriod = !uniformPeriod;
+
         // Filter chips bar
         HorizontalScrollView filterScroll = new HorizontalScrollView(ctx);
         filterScroll.setHorizontalScrollBarEnabled(false);
@@ -87,9 +127,9 @@ public final class StaffReviewView {
         filterScroll.addView(filterRow);
         container.addView(filterScroll, UiKit.spaced(ctx, 0, 0, 0, 10));
 
-        // Optional search input for quick queue lookup
+        // Search input for quick queue lookup
         EditText searchInput = UiKit.input(ctx, "Search student name, ID, or code…", false);
-        container.addView(searchInput, UiKit.spaced(ctx, 0, 0, 0, 10));
+        container.addView(searchInput, UiKit.spaced(ctx, 0, 0, 0, 8));
 
         TextView countView = UiKit.text(ctx, "", 12, true, UiKit.TEXT_MUTED);
         container.addView(countView, UiKit.spaced(ctx, 2, 0, 0, 10));
@@ -98,22 +138,16 @@ public final class StaffReviewView {
         listHolder.setOrientation(LinearLayout.VERTICAL);
         container.addView(listHolder, UiKit.spaced(ctx, 0, 0, 0, 0));
 
-        List<JSONObject> allItems = new ArrayList<>();
-        JSONArray items = payload == null ? null : payload.optJSONArray("items");
-        if (items != null) {
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item != null) allItems.add(item);
-            }
-        }
-
         Runnable renderFiltered = () -> {
             String q = searchInput.getText().toString().trim().toLowerCase(Locale.US);
             listHolder.removeAllViews();
             int shown = 0;
             for (JSONObject item : allItems) {
                 if (!matchesQuery(item, q)) continue;
-                listHolder.addView(buildItemCard(ctx, mode, item, actions), UiKit.spaced(ctx, 0, 0, 0, 12));
+                listHolder.addView(
+                    buildItemCard(ctx, mode, item, showCardOwner, showCardPeriod, actions),
+                    UiKit.spaced(ctx, 0, 0, 0, 12)
+                );
                 shown++;
             }
             countView.setText(shown + " item" + (shown == 1 ? "" : "s") + " (" + filterLabel(activeFilter) + ")");
@@ -148,7 +182,14 @@ public final class StaffReviewView {
         return haystack.contains(query);
     }
 
-    private static LinearLayout buildItemCard(Context ctx, Mode mode, JSONObject item, Actions actions) {
+    private static LinearLayout buildItemCard(
+        Context ctx,
+        Mode mode,
+        JSONObject item,
+        boolean showOwner,
+        boolean showPeriod,
+        Actions actions
+    ) {
         LinearLayout card = UiKit.card(ctx);
 
         final String recordId = UiKit.optText(item, "record_id");
@@ -159,9 +200,9 @@ public final class StaffReviewView {
         final String programName = UiKit.optText(item, "program_name");
         final String yearLevel = UiKit.optText(item, "year_level");
         final String contactNumber = UiKit.optText(item, "contact_number");
-        final String status = UiKit.optText(item, "status");
         final String owner = UiKit.optText(item, mode.ownerField);
         final String period = UiKit.optText(item, "academic_period");
+        final String status = UiKit.optText(item, "status");
         final String instructions = UiKit.optText(item, "requirement_instructions");
         final String latestRemark = UiKit.optText(item, "latest_remark");
         final String decidedAt = UiKit.optText(item, "decided_at");
@@ -181,20 +222,26 @@ public final class StaffReviewView {
         if (!code.isEmpty()) {
             titleCol.addView(UiKit.text(ctx, code + (mandatory ? " · Mandatory" : " · Optional"), 11, true, UiKit.PRIMARY));
         }
-        titleCol.addView(UiKit.text(ctx, reqName, 16, true, UiKit.TEXT_DARK), UiKit.spaced(ctx, 0, 2, 0, 0));
+        titleCol.addView(UiKit.text(ctx, reqName, 15, true, UiKit.TEXT_DARK), UiKit.spaced(ctx, 0, 2, 0, 0));
         top.addView(titleCol, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
         top.addView(UiKit.statusBadge(ctx, badgeLabel));
         card.addView(top);
 
-        // Student metadata
+        // Focused student metadata box (includes office/period only when queue spans multiple)
         LinearLayout studentBox = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
         studentBox.addView(UiKit.text(ctx, studentName, 14, true, UiKit.TEXT_DARK));
         StringBuilder sub = new StringBuilder(studentNumber);
         if (!programName.isEmpty()) sub.append(" · ").append(programName);
         if (!yearLevel.isEmpty()) sub.append(" · ").append(yearLevel);
         if (!contactNumber.isEmpty()) sub.append("\nContact: ").append(contactNumber);
-        if (!owner.isEmpty()) sub.append("\n").append(mode.ownerPrefix).append(": ").append(owner);
-        if (!period.isEmpty()) sub.append(" · ").append(period);
+        if ((showOwner && !owner.isEmpty()) || (showPeriod && !period.isEmpty())) {
+            sub.append("\n");
+            if (showOwner && !owner.isEmpty()) sub.append(mode.ownerPrefix).append(": ").append(owner);
+            if (showPeriod && !period.isEmpty()) {
+                if (showOwner && !owner.isEmpty()) sub.append(" · ");
+                sub.append(period);
+            }
+        }
         studentBox.addView(UiKit.text(ctx, sub.toString(), 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 2, 0, 0));
         card.addView(studentBox, UiKit.spaced(ctx, 0, 10, 0, 0));
 
@@ -206,8 +253,8 @@ public final class StaffReviewView {
             UiKit.spaced(ctx, 0, 8, 0, 0)
         );
 
-        if (!instructions.isEmpty()) {
-            card.addView(UiKit.text(ctx, "Instructions: " + instructions, 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 6, 0, 0));
+        if (!isApproved && !instructions.isEmpty()) {
+            card.addView(UiKit.text(ctx, instructions, 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 4, 0, 0));
         }
 
         if (!latestRemark.isEmpty()) {
@@ -276,7 +323,11 @@ public final class StaffReviewView {
             approveBtn.setOnClickListener(v -> new AlertDialog.Builder(ctx)
                 .setTitle(needsStamp ? "Approve & stamp requirement?" : "Approve requirement?")
                 .setMessage((needsStamp ? "Approve and stamp " : "Approve ") + code + " for " + studentName + "? Approved items are final.")
-                .setPositiveButton(needsStamp ? "Approve & Stamp" : "Approve", (dialog, which) -> actions.onSubmitDecision(recordId, "Approved", null))
+                .setPositiveButton(needsStamp ? "Approve & Stamp" : "Approve", (dialog, which) -> {
+                    approveBtn.setEnabled(false);
+                    rejectBtn.setEnabled(false);
+                    actions.onSubmitDecision(recordId, "Approved", null);
+                })
                 .setNegativeButton("Cancel", null)
                 .show());
 
@@ -290,9 +341,10 @@ public final class StaffReviewView {
                 primaryRow.setVisibility(View.VISIBLE);
             });
 
-            confirmRejectBtn.setOnClickListener(v ->
-                actions.onSubmitDecision(recordId, "Rejected", remarkInput.getText().toString())
-            );
+            confirmRejectBtn.setOnClickListener(v -> {
+                confirmRejectBtn.setEnabled(false);
+                actions.onSubmitDecision(recordId, "Rejected", remarkInput.getText().toString());
+            });
         } else if (isActionRequired) {
             LinearLayout resolveBox = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
             resolveBox.addView(UiKit.text(
@@ -310,7 +362,10 @@ public final class StaffReviewView {
             resolveBtn.setOnClickListener(v -> new AlertDialog.Builder(ctx)
                 .setTitle(needsStamp ? "Resolve deficiency & stamp?" : "Resolve deficiency & approve?")
                 .setMessage("Confirm that " + studentName + " has settled " + code + " and mark it Approved?")
-                .setPositiveButton(resolveLabel, (dialog, which) -> actions.onSubmitDecision(recordId, "Approved", null))
+                .setPositiveButton(resolveLabel, (dialog, which) -> {
+                    resolveBtn.setEnabled(false);
+                    actions.onSubmitDecision(recordId, "Approved", null);
+                })
                 .setNegativeButton("Cancel", null)
                 .show());
         }

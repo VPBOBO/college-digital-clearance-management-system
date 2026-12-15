@@ -10,16 +10,20 @@ import android.view.View;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.Locale;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Renders a student's unified office and instructor clearance requests with backend-computed completion. */
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/** Renders a student's unified office and instructor clearance requests with grouped sections and instant filtering. */
 public final class StudentWorkspaceView {
     private static WebView activePrintWebView;
 
@@ -51,13 +55,14 @@ public final class StudentWorkspaceView {
     private static LinearLayout buildRequestCard(Context ctx, JSONObject request) {
         LinearLayout card = UiKit.card(ctx);
 
+        // Request header + overall badge
         LinearLayout header = new LinearLayout(ctx);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
         LinearLayout left = new LinearLayout(ctx);
         left.setOrientation(LinearLayout.VERTICAL);
-        left.addView(UiKit.text(ctx, "Clearance #" + request.optString("requestId"), 18, true, UiKit.TEXT_DARK));
+        left.addView(UiKit.text(ctx, "Clearance #" + request.optString("requestId"), 17, true, UiKit.TEXT_DARK));
         String period = UiKit.optText(request, "academicPeriod");
         if (!period.isEmpty()) {
             left.addView(UiKit.text(ctx, period, 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 2, 0, 0));
@@ -70,6 +75,7 @@ public final class StudentWorkspaceView {
         }
         card.addView(header);
 
+        // Compact 2-line student identity strip
         JSONObject student = request.optJSONObject("student");
         if (student != null) {
             String fullName = UiKit.optText(student, "fullName");
@@ -79,50 +85,63 @@ public final class StudentWorkspaceView {
             String year = UiKit.optText(student, "yearLevel");
             String contact = UiKit.optText(student, "contactNumber");
 
-            StringBuilder info = new StringBuilder();
-            if (!fullName.isEmpty()) info.append("Name: ").append(fullName);
+            StringBuilder line1 = new StringBuilder();
+            if (!fullName.isEmpty()) line1.append(fullName);
             if (!studentNo.isEmpty()) {
-                if (info.length() > 0) info.append("\n");
-                info.append("ID No.: ").append(studentNo);
+                if (line1.length() > 0) line1.append(" · ");
+                line1.append(studentNo);
             }
-            if (!prog.isEmpty() || !year.isEmpty()) {
-                if (info.length() > 0) info.append("\n");
-                info.append("Course / Year: ").append(prog);
-                if (!prog.isEmpty() && !year.isEmpty()) info.append(" · ");
-                info.append(year);
+            StringBuilder line2 = new StringBuilder();
+            if (!prog.isEmpty()) line2.append(prog);
+            if (!year.isEmpty()) {
+                if (line2.length() > 0) line2.append(" · ");
+                line2.append(year);
             }
             if (!contact.isEmpty()) {
-                if (info.length() > 0) info.append("\n");
-                info.append("Contact No.: ").append(contact);
+                if (line2.length() > 0) line2.append(" · ");
+                line2.append(contact);
             }
-            if (info.length() > 0) {
+
+            if (line1.length() > 0 || line2.length() > 0) {
                 LinearLayout infoBox = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
-                infoBox.addView(UiKit.text(ctx, info.toString(), 12, false, UiKit.TEXT_DARK));
-                card.addView(infoBox, UiKit.spaced(ctx, 0, 10, 0, 2));
+                if (line1.length() > 0) {
+                    infoBox.addView(UiKit.text(ctx, line1.toString(), 13, true, UiKit.TEXT_DARK));
+                }
+                if (line2.length() > 0) {
+                    infoBox.addView(UiKit.text(ctx, line2.toString(), 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 2, 0, 0));
+                }
+                card.addView(infoBox, UiKit.spaced(ctx, 0, 10, 0, 0));
             }
         }
 
+        // Progress summary & bar
+        LinearLayout alertBox = null;
         if (completion != null) {
             int approved = completion.optInt("mandatoryApproved", 0);
             int total = completion.optInt("mandatoryTotal", 0);
             card.addView(
-                UiKit.text(ctx, approved + " of " + total + " mandatory requirements approved", 13, true, UiKit.PRIMARY),
+                UiKit.text(ctx, approved + " of " + total + " mandatory requirements cleared", 13, true, approved >= total && total > 0 ? UiKit.APPROVE : UiKit.PRIMARY),
                 UiKit.spaced(ctx, 0, 10, 0, 6)
             );
             LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 8)
             );
-            barParams.setMargins(0, 0, 0, UiKit.dp(ctx, 12));
+            barParams.setMargins(0, 0, 0, UiKit.dp(ctx, 10));
             card.addView(buildProgressBar(ctx, approved, total), barParams);
-        int rejectedCount = completion == null ? 0 : completion.optInt("mandatoryRejected", 0);
-        if (rejectedCount > 0) {
-            LinearLayout alertBox = UiKit.callout(ctx, UiKit.REJECT_BG, 0xFFF1C6C6);
-            alertBox.addView(UiKit.text(ctx, "Action Required (" + rejectedCount + (rejectedCount == 1 ? " item)" : " items)"), 13, true, UiKit.REJECT));
-            alertBox.addView(UiKit.text(ctx, "Settle the highlighted item(s) below with the listed office or instructor. Once resolved, they will approve it here.", 12, false, UiKit.TEXT_DARK), UiKit.spaced(ctx, 0, 3, 0, 0));
-            card.addView(alertBox, UiKit.spaced(ctx, 0, 10, 0, 0));
-        }
+
+            int rejectedCount = completion.optInt("mandatoryRejected", 0);
+            if (rejectedCount > 0) {
+                alertBox = UiKit.callout(ctx, UiKit.REJECT_BG, 0xFFF1C6C6);
+                alertBox.addView(UiKit.text(ctx, "Action Required (" + rejectedCount + (rejectedCount == 1 ? " item)" : " items)"), 13, true, UiKit.REJECT));
+                alertBox.addView(
+                    UiKit.text(ctx, "Tap here to view Action Required items and see what to settle.", 12, false, UiKit.TEXT_DARK),
+                    UiKit.spaced(ctx, 0, 2, 0, 0)
+                );
+                card.addView(alertBox, UiKit.spaced(ctx, 0, 0, 0, 10));
+            }
         }
 
+        // Slip actions
         LinearLayout actionRow = new LinearLayout(ctx);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         Button printBtn = UiKit.button(ctx, "Print / PDF", UiKit.PRIMARY, 0xFFFFFFFF);
@@ -133,19 +152,162 @@ public final class StudentWorkspaceView {
         actionRow.addView(shareBtn, UiKit.weightSpaced(ctx, 6, 0, 0, 0, 1f));
         card.addView(actionRow, UiKit.spaced(ctx, 0, 0, 0, 12));
 
-        JSONArray items = request.optJSONArray("requirements");
-        if (items != null) {
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject item = items.optJSONObject(i);
+        // Collect items and compute filter counts
+        List<JSONObject> allItems = new ArrayList<>();
+        int pendingCount = 0;
+        int actionCount = 0;
+        int clearedCount = 0;
+        JSONArray rawItems = request.optJSONArray("requirements");
+        if (rawItems != null) {
+            for (int i = 0; i < rawItems.length(); i++) {
+                JSONObject item = rawItems.optJSONObject(i);
                 if (item == null) continue;
-                card.addView(UiKit.divider(ctx), new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 1)
-                ));
-                card.addView(buildRequirementRow(ctx, item), UiKit.spaced(ctx, 0, 12, 0, 12));
+                allItems.add(item);
+                String st = UiKit.optText(item, "status");
+                if ("Approved".equalsIgnoreCase(st)) clearedCount++;
+                else if ("Rejected".equalsIgnoreCase(st)) actionCount++;
+                else pendingCount++;
             }
         }
 
+        final String[] filterKeys = { "All", "Pending", "Rejected", "Approved" };
+        final String[] filterLabels = {
+            "All (" + allItems.size() + ")",
+            "Pending (" + pendingCount + ")",
+            "Action Required (" + actionCount + ")",
+            "Cleared (" + clearedCount + ")"
+        };
+        final String[] selectedFilter = { "All" };
+
+        HorizontalScrollView filterScroll = new HorizontalScrollView(ctx);
+        filterScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout filterRow = new LinearLayout(ctx);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        filterScroll.addView(filterRow);
+        card.addView(filterScroll, UiKit.spaced(ctx, 0, 0, 0, 10));
+
+        LinearLayout listHolder = new LinearLayout(ctx);
+        listHolder.setOrientation(LinearLayout.VERTICAL);
+        card.addView(listHolder);
+
+        final Runnable[] renderHolder = new Runnable[1];
+        renderHolder[0] = () -> {
+            filterRow.removeAllViews();
+            for (int i = 0; i < filterKeys.length; i++) {
+                final String key = filterKeys[i];
+                Button chip = UiKit.chip(ctx, filterLabels[i], key.equals(selectedFilter[0]));
+                chip.setOnClickListener(v -> {
+                    selectedFilter[0] = key;
+                    renderHolder[0].run();
+                });
+                filterRow.addView(chip, UiKit.wrapSpaced(ctx, 0, 0, 6, 0));
+            }
+            renderGroupedRequirements(ctx, listHolder, allItems, selectedFilter[0]);
+        };
+        renderHolder[0].run();
+
+        if (alertBox != null) {
+            alertBox.setOnClickListener(v -> {
+                selectedFilter[0] = "Rejected";
+                renderHolder[0].run();
+            });
+        }
+
         return card;
+    }
+
+    private static void renderGroupedRequirements(
+        Context ctx,
+        LinearLayout listHolder,
+        List<JSONObject> allItems,
+        String filter
+    ) {
+        listHolder.removeAllViews();
+        List<JSONObject> faculty = new ArrayList<>();
+        List<JSONObject> offices = new ArrayList<>();
+        int facultyApproved = 0;
+        int facultyTotal = 0;
+        int officeApproved = 0;
+        int officeTotal = 0;
+
+        for (JSONObject item : allItems) {
+            boolean isInstructor = "INSTRUCTOR".equalsIgnoreCase(UiKit.optText(item, "responsibilityType"));
+            String st = UiKit.optText(item, "status");
+            boolean isApproved = "Approved".equalsIgnoreCase(st);
+            if (isInstructor) {
+                facultyTotal++;
+                if (isApproved) facultyApproved++;
+            } else {
+                officeTotal++;
+                if (isApproved) officeApproved++;
+            }
+
+            if (!matchesFilter(st, filter)) continue;
+            if (isInstructor) faculty.add(item);
+            else offices.add(item);
+        }
+
+        sortByUrgency(faculty);
+        sortByUrgency(offices);
+
+        if (faculty.isEmpty() && offices.isEmpty()) {
+            listHolder.addView(
+                UiKit.text(ctx, "No items match this filter.", 13, false, UiKit.TEXT_MUTED),
+                UiKit.spaced(ctx, 4, 8, 4, 4)
+            );
+            return;
+        }
+
+        if (!faculty.isEmpty()) {
+            String meta = "All".equals(filter)
+                ? facultyApproved + "/" + facultyTotal + " cleared"
+                : faculty.size() + " shown";
+            int metaColor = ("All".equals(filter) && facultyApproved == facultyTotal && facultyTotal > 0)
+                ? UiKit.APPROVE
+                : UiKit.PRIMARY;
+            listHolder.addView(UiKit.sectionHeader(ctx, "Subjects & Adviser", meta, metaColor), UiKit.spaced(ctx, 0, 2, 0, 4));
+            appendRows(ctx, listHolder, faculty);
+        }
+
+        if (!offices.isEmpty()) {
+            String meta = "All".equals(filter)
+                ? officeApproved + "/" + officeTotal + " cleared"
+                : offices.size() + " shown";
+            int metaColor = ("All".equals(filter) && officeApproved == officeTotal && officeTotal > 0)
+                ? UiKit.APPROVE
+                : UiKit.PRIMARY;
+            int topGap = faculty.isEmpty() ? 2 : 10;
+            listHolder.addView(UiKit.sectionHeader(ctx, "Offices & Organizations", meta, metaColor), UiKit.spaced(ctx, 0, topGap, 0, 4));
+            appendRows(ctx, listHolder, offices);
+        }
+    }
+
+    private static boolean matchesFilter(String status, String filter) {
+        if ("All".equals(filter)) return true;
+        if ("Approved".equals(filter)) return "Approved".equalsIgnoreCase(status);
+        if ("Rejected".equals(filter)) return "Rejected".equalsIgnoreCase(status);
+        return !"Approved".equalsIgnoreCase(status) && !"Rejected".equalsIgnoreCase(status);
+    }
+
+    private static void sortByUrgency(List<JSONObject> list) {
+        Collections.sort(list, (a, b) -> Integer.compare(statusRank(UiKit.optText(a, "status")), statusRank(UiKit.optText(b, "status"))));
+    }
+
+    private static int statusRank(String status) {
+        if ("Rejected".equalsIgnoreCase(status)) return 0;
+        if ("Approved".equalsIgnoreCase(status)) return 2;
+        return 1;
+    }
+
+    private static void appendRows(Context ctx, LinearLayout holder, List<JSONObject> items) {
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) {
+                holder.addView(UiKit.divider(ctx), new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, UiKit.dp(ctx, 1)
+                ));
+            }
+            holder.addView(buildRequirementRow(ctx, items.get(i)), UiKit.spaced(ctx, 2, 10, 2, 10));
+        }
     }
 
     private static View buildProgressBar(Context ctx, int approved, int total) {
@@ -179,63 +341,38 @@ public final class StudentWorkspaceView {
 
         String status = UiKit.optText(item, "status");
         String instructions = UiKit.optText(item, "instructions");
-        boolean needsStamp = instructions.toLowerCase(java.util.Locale.US).contains("stamp");
+        boolean needsStamp = instructions.toLowerCase(Locale.US).contains("stamp");
         boolean isApproved = "Approved".equalsIgnoreCase(status);
         boolean isActionRequired = "Rejected".equalsIgnoreCase(status);
         String signMode = needsStamp ? "Signature & Stamp" : "Signature";
         String badgeLabel = (isApproved && needsStamp) ? "Cleared & Stamped" : (isActionRequired ? "Action Required" : status);
 
-        TextView name = UiKit.text(ctx, UiKit.optText(item, "requirementName"), 15, true, UiKit.TEXT_DARK);
+        TextView name = UiKit.text(ctx, UiKit.optText(item, "requirementName"), 14, true, UiKit.TEXT_DARK);
         top.addView(name, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
         top.addView(UiKit.statusBadge(ctx, badgeLabel));
         row.addView(top);
 
-        String responsibilityType = UiKit.optText(item, "responsibilityType");
-        boolean isInstructor = "INSTRUCTOR".equalsIgnoreCase(responsibilityType);
         String code = UiKit.optText(item, "requirementCode");
         String party = UiKit.optText(item, "responsibleParty");
-        String kind = item.optBoolean("isMandatory", true) ? "Mandatory" : "Optional";
+        boolean mandatory = item.optBoolean("isMandatory", true);
+        String decidedAt = UiKit.optText(item, "decidedAt");
+        String decidedDate = decidedAt.length() >= 10 ? decidedAt.substring(0, 10) : decidedAt;
 
-        LinearLayout metaRow = new LinearLayout(ctx);
-        metaRow.setOrientation(LinearLayout.HORIZONTAL);
-        metaRow.setGravity(Gravity.CENTER_VERTICAL);
-        metaRow.addView(
-            UiKit.badge(
-                ctx,
-                isInstructor ? "INSTRUCTOR" : "OFFICE",
-                UiKit.PRIMARY,
-                UiKit.PRIMARY_SOFT
-            ),
-            UiKit.wrapSpaced(ctx, 0, 0, 8, 0)
-        );
         StringBuilder meta = new StringBuilder();
         if (!code.isEmpty()) meta.append(code);
         if (!party.isEmpty()) {
             if (meta.length() > 0) meta.append(" · ");
             meta.append(party);
         }
-        meta.append(" · ").append(kind);
-        metaRow.addView(
-            UiKit.text(ctx, meta.toString(), 12, false, UiKit.TEXT_MUTED),
-            UiKit.weightSpaced(ctx, 0, 0, 0, 0, 1f)
-        );
-        row.addView(metaRow, UiKit.spaced(ctx, 0, 6, 0, 0));
+        if (!mandatory) meta.append(" · Optional");
+        row.addView(UiKit.text(ctx, meta.toString(), 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 3, 0, 0));
 
-        String decidedAt = UiKit.optText(item, "decidedAt");
-        String decidedDate = decidedAt.length() >= 10 ? decidedAt.substring(0, 10) : decidedAt;
-        StringBuilder signoff = new StringBuilder();
-        signoff.append(isApproved ? "Signed (" + signMode + ")" : "Sign-off: " + signMode);
-        if (!decidedDate.isEmpty()) {
-            signoff.append(" · ").append(decidedDate);
-        }
-        row.addView(
-            UiKit.text(ctx, signoff.toString(), 12, false, isApproved ? UiKit.APPROVE : UiKit.TEXT_MUTED),
-            UiKit.spaced(ctx, 0, 4, 0, 0)
-        );
-        if (!instructions.isEmpty()) {
-            LinearLayout box = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
-            box.addView(UiKit.text(ctx, "Instructions: " + instructions, 12, false, UiKit.TEXT_DARK));
-            row.addView(box, UiKit.spaced(ctx, 0, 8, 0, 0));
+        if (isApproved) {
+            StringBuilder signed = new StringBuilder("Signed (" + signMode + ")");
+            if (!decidedDate.isEmpty()) signed.append(" · ").append(decidedDate);
+            row.addView(UiKit.text(ctx, signed.toString(), 12, true, UiKit.APPROVE), UiKit.spaced(ctx, 0, 3, 0, 0));
+        } else if (!instructions.isEmpty()) {
+            row.addView(UiKit.text(ctx, instructions, 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 4, 0, 0));
         }
 
         String remark = UiKit.optText(item, "remark");
@@ -246,8 +383,8 @@ public final class StudentWorkspaceView {
                 : remark;
             box.addView(UiKit.text(ctx, "What to settle: " + whatToSettle, 12, true, UiKit.REJECT));
             box.addView(
-                UiKit.text(ctx, "Once settled, the office/instructor will mark this item Approved here.", 11, false, UiKit.TEXT_DARK),
-                UiKit.spaced(ctx, 0, 3, 0, 0)
+                UiKit.text(ctx, "Once settled, the reviewer will mark this item Approved here.", 11, false, UiKit.TEXT_DARK),
+                UiKit.spaced(ctx, 0, 2, 0, 0)
             );
             row.addView(box, UiKit.spaced(ctx, 0, 6, 0, 0));
         } else if (!remark.isEmpty()) {
@@ -288,11 +425,15 @@ public final class StudentWorkspaceView {
     }
 
     private static void shareClearanceSlip(Context ctx, JSONObject request) {
-        Intent send = new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "Clearance #" + UiKit.optText(request, "requestId"));
-        send.putExtra(Intent.EXTRA_TEXT, buildPlainTextSlip(request));
-        ctx.startActivity(Intent.createChooser(send, "Share clearance slip"));
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Clearance #" + UiKit.optText(request, "requestId"));
+            send.putExtra(Intent.EXTRA_TEXT, buildPlainTextSlip(request));
+            ctx.startActivity(Intent.createChooser(send, "Share clearance slip"));
+        } catch (Exception e) {
+            Toast.makeText(ctx, "No app available to share clearance slip.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private static String esc(String s) {
