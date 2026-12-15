@@ -14,6 +14,12 @@ import {
 } from './auth.js';
 import { createAdminRouter } from './admin-routes.js';
 import { createInstructorRouter } from './instructor-routes.js';
+import {
+  buildVerificationPayload,
+  parseVerificationCode,
+  resolvePublicWebOrigin,
+  verifyCodeMatches
+} from './verification.js';
 
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -119,7 +125,6 @@ export function createApp(pool) {
       [recordId, req.user.id]
     );
     if (result.rowCount !== 1) {
-      // The reviewer-facing detail route intentionally hides both unknown and unassigned records.
       throw new AppError(404, 'REVIEW_ITEM_NOT_FOUND', 'Review item was not found.');
     }
     res.json({ item: result.rows[0] });
@@ -301,6 +306,58 @@ export function createApp(pool) {
          WHERE icr.clearance_request_id = cr.id
       ) item ON TRUE`;
 
+  // Public read-only clearance slip verification endpoint for Registrar / QR scanning
+  app.get('/api/verify/:code', asyncRoute(async (req, res) => {
+    const parsed = parseVerificationCode(req.params.code);
+    if (!parsed) {
+      throw new AppError(404, 'VERIFICATION_NOT_FOUND', 'Clearance verification code is invalid or was not found.');
+    }
+    const result = await pool.query(
+      `${STUDENT_CLEARANCE_ITEMS_SQL}
+        WHERE cr.id = $1
+        ORDER BY item.source_order, item.record_id`,
+      [parsed.requestId]
+    );
+    if (result.rowCount === 0) {
+      throw new AppError(404, 'VERIFICATION_NOT_FOUND', 'Clearance verification code is invalid or was not found.');
+    }
+    const request = groupStudentRows(result.rows)[0];
+    const authentic = verifyCodeMatches(parsed.code, {
+      requestId: request.requestId,
+      studentNumber: request.student?.studentNumber,
+      academicPeriod: request.academicPeriod
+    });
+    if (!authentic) {
+      throw new AppError(404, 'VERIFICATION_NOT_FOUND', 'Clearance verification code is invalid or was not found.');
+    }
+
+    res.json({
+      verified: true,
+      verificationCode: parsed.code,
+      verifiedAt: new Date().toISOString(),
+      requestId: request.requestId,
+      academicPeriod: request.academicPeriod,
+      student: {
+        fullName: request.student?.fullName ?? null,
+        studentNumber: request.student?.studentNumber ?? null,
+        programCode: request.student?.programCode ?? null,
+        programName: request.student?.programName ?? null,
+        yearLevel: request.student?.yearLevel ?? null
+      },
+      completion: request.completion,
+      requirements: request.requirements.map((item) => ({
+        recordId: item.recordId,
+        responsibilityType: item.responsibilityType,
+        responsibleParty: item.responsibleParty,
+        requirementCode: item.requirementCode,
+        requirementName: item.requirementName,
+        status: item.status,
+        isMandatory: item.isMandatory,
+        decidedAt: item.decidedAt
+      }))
+    });
+  }));
+
   app.get('/api/student/clearance-requests', requireAuthentication, requireRole(pool, 'Student'), asyncRoute(async (req, res) => {
     const result = await pool.query(
       `${STUDENT_CLEARANCE_ITEMS_SQL}
@@ -308,7 +365,7 @@ export function createApp(pool) {
         ORDER BY cr.id, item.source_order, item.record_id`,
       [req.user.id]
     );
-    const requests = groupStudentRows(result.rows);
+    const requests = await attachVerifications(groupStudentRows(result.rows), resolvePublicWebOrigin(req));
     res.json({ requests });
   }));
 
@@ -322,15 +379,27 @@ export function createApp(pool) {
       [requestId, req.user.id]
     );
     if (result.rowCount === 0) {
-      // Same response body for nonexistent and another student's request.
       throw new AppError(404, 'CLEARANCE_NOT_FOUND', 'Clearance request was not found.');
     }
-    res.json({ request: groupStudentRows(result.rows)[0] });
+    const [request] = await attachVerifications([groupStudentRows(result.rows)[0]], resolvePublicWebOrigin(req));
+    res.json({ request });
   }));
 
   app.use((_req, _res, next) => next(new AppError(404, 'ROUTE_NOT_FOUND', 'API route was not found.')));
   app.use(errorHandler);
   return app;
+}
+
+async function attachVerifications(requests, webOrigin) {
+  return Promise.all(requests.map(async (request) => ({
+    ...request,
+    verification: await buildVerificationPayload({
+      requestId: request.requestId,
+      studentNumber: request.student?.studentNumber,
+      academicPeriod: request.academicPeriod,
+      webOrigin
+    })
+  })));
 }
 
 function groupStudentRows(rows) {

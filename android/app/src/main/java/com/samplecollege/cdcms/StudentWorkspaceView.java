@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.text.TextUtils;
+import android.util.Base64;
+import java.nio.charset.StandardCharsets;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.WebView;
@@ -506,7 +508,22 @@ public final class StudentWorkspaceView {
                     .append("</tr>");
             }
         }
-        html.append("</tbody></table></body></html>");
+        html.append("</tbody></table>");
+        JSONObject verification = request.optJSONObject("verification");
+        if (verification != null) {
+            String vCode = UiKit.optText(verification, "code");
+            String vUrl = UiKit.optText(verification, "url");
+            String qrSvg = UiKit.optText(verification, "qrSvg");
+            html.append("<div style='display:flex;align-items:center;gap:12px;margin-top:16px;padding:10px;border:1px solid #cbd5e1;border-radius:6px;page-break-inside:avoid;'>");
+            if (qrSvg.trim().startsWith("<svg") && qrSvg.contains("</svg>")) {
+                String b64 = Base64.encodeToString(qrSvg.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+                html.append("<img src='data:image/svg+xml;base64,").append(b64).append("' width='88' height='88' alt='QR' />");
+            }
+            html.append("<div><div style='font-size:10px;color:#555;letter-spacing:1px;font-weight:bold;'>DIGITAL VERIFICATION</div>")
+                .append("<div style='font-size:14px;font-weight:bold;margin:2px 0;'>").append(esc(vCode)).append("</div>")
+                .append("<div style='font-size:11px;color:#444;'>Scan QR or verify online: ").append(esc(vUrl)).append("</div></div></div>");
+        }
+        html.append("</body></html>");
         return html.toString();
     }
 
@@ -559,6 +576,15 @@ public final class StudentWorkspaceView {
                 String remark = UiKit.optText(item, "remark");
                 if (!remark.isEmpty()) sb.append(" | Remark: ").append(remark);
                 sb.append("\n");
+            }
+        }
+        JSONObject verification = request.optJSONObject("verification");
+        if (verification != null) {
+            String vCode = UiKit.optText(verification, "code");
+            String vUrl = UiKit.optText(verification, "url");
+            if (!vCode.isEmpty()) {
+                sb.append("\nVerification Code: ").append(vCode).append("\n");
+                if (!vUrl.isEmpty()) sb.append("Verify URL: ").append(vUrl).append("\n");
             }
         }
         return sb.toString();

@@ -4,7 +4,12 @@ import { api } from './api.js';
 import AdminDashboard from './AdminDashboard.jsx';
 import InstructorDashboard from './InstructorDashboard.jsx';
 
-function Login({ onLogin }) {
+function svgToDataUri(svg) {
+  if (typeof svg !== 'string' || !svg.trim().startsWith('<svg')) return '';
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function Login({ onLogin, onOpenVerify }) {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -32,9 +37,117 @@ function Login({ onLogin }) {
         {error && <div className="notice error">{error}</div>}
         <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
+      <div className="verify-entry">
+        <button type="button" className="secondary" style={{width:'100%'}} onClick={onOpenVerify}>Verify a Clearance Slip</button>
+      </div>
       <p className="tiny">Demo accounts are created by the local seed command. The generated password is printed once in that terminal.</p>
     </section>
   </main>;
+}
+
+function VerificationPage({ initialCode, onBack }) {
+  const [codeInput, setCodeInput] = useState(initialCode || '');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function lookup(code) {
+    const cleaned = (code || '').trim().toUpperCase();
+    if (!cleaned) return;
+    setBusy(true); setError(''); setResult(null);
+    try {
+      const data = await api(`/api/verify/${encodeURIComponent(cleaned)}`);
+      setResult(data);
+    } catch (e) {
+      setError(e.message || 'Verification code could not be confirmed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (initialCode) lookup(initialCode);
+  }, [initialCode]);
+
+  function onSubmit(event) {
+    event.preventDefault();
+    lookup(codeInput);
+  }
+
+  return <>
+    <header className="topbar">
+      <div className="brand"><span className="brand-mark small">C</span><div><b>CDCMS</b><small>Clearance Verification</small></div></div>
+      <div className="user-area"><button className="quiet" onClick={onBack}>Back to Portal</button></div>
+    </header>
+    <main className="page-wrap">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">REGISTRAR &amp; PUBLIC VERIFICATION</p>
+          <h1>Verify Clearance Slip</h1>
+          <p className="muted">Scan a slip QR code or enter its verification ID to confirm live clearance authenticity.</p>
+        </div>
+      </div>
+
+      <form onSubmit={onSubmit} className="verify-search-bar">
+        <input
+          value={codeInput}
+          onChange={e => setCodeInput(e.target.value)}
+          placeholder="e.g. CDCMS-1-A1B2C3D4E5"
+          aria-label="Verification code"
+          required
+        />
+        <button className="primary" disabled={busy}>{busy ? 'Checking…' : 'Verify'}</button>
+      </form>
+
+      {error && <div className="notice error"><b>Not Verified:</b> {error}</div>}
+
+      {result && <article className="request-card verify-result-card">
+        <div className="request-heading">
+          <div>
+            <span className="eyebrow">AUTHENTIC RECORD · {result.verificationCode}</span>
+            <h2>Clearance #{result.requestId}</h2>
+            <p className="muted small-text">Checked live on {new Date(result.verifiedAt).toLocaleString()}</p>
+          </div>
+          <span className={`status ${result.completion.isComplete ? 'approved' : (result.completion.mandatoryRejected > 0 ? 'rejected' : 'pending')}`}>
+            {result.completion.displayLabel}
+          </span>
+        </div>
+
+        <dl className="student-form-meta">
+          <div><dt>Student Name</dt><dd>{result.student?.fullName || '—'}</dd></div>
+          <div><dt>ID Number</dt><dd>{result.student?.studentNumber || '—'}</dd></div>
+          <div><dt>Course / Year Level</dt><dd>{[result.student?.programCode || result.student?.programName, result.student?.yearLevel].filter(Boolean).join(' · ') || '—'}</dd></div>
+          <div><dt>Academic Period</dt><dd>{result.academicPeriod || '—'}</dd></div>
+          <div><dt>Mandatory Progress</dt><dd>{result.completion.mandatoryApproved} / {result.completion.mandatoryTotal} cleared</dd></div>
+        </dl>
+
+        <div className="table-scroll">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Requirement</th>
+                <th>Signatory</th>
+                <th>Status</th>
+                <th>Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(result.requirements || []).map(item => (
+                <tr key={`${item.responsibilityType}-${item.recordId}`}>
+                  <td><code>{item.requirementCode}</code></td>
+                  <td>{item.requirementName}</td>
+                  <td>{item.responsibleParty || '—'}</td>
+                  <td><span className={`status ${item.status.toLowerCase()}`}>{item.status === 'Rejected' ? 'Action Required' : item.status}</span></td>
+                  <td>{item.decidedAt ? String(item.decidedAt).slice(0, 10) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </article>}
+    </main>
+  </>;
 }
 
 function Header({ user, onLogout, roleBadge = 'Portal' }) {
@@ -146,6 +259,205 @@ function StaffDashboard({ user }) {
   </>;
 }
 
+function statusRank(status) {
+  if (status === 'Rejected') return 0;
+  if (status === 'Approved') return 2;
+  return 1;
+}
+
+function matchesStudentFilter(status, filter) {
+  if (filter === 'All') return true;
+  if (filter === 'Approved') return status === 'Approved';
+  if (filter === 'Rejected') return status === 'Rejected';
+  return status !== 'Approved' && status !== 'Rejected';
+}
+
+function StudentRequirementRow({ item }) {
+  const needsStamp = /stamp/i.test(item.instructions || '');
+  const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
+  const isApproved = item.status === 'Approved';
+  const isActionRequired = item.status === 'Rejected';
+  const statusKey = item.status.toLowerCase();
+  const badgeText = isApproved && needsStamp ? 'Cleared & Stamped' : isActionRequired ? 'Action Required' : item.status;
+
+  return <div className={`student-item${isActionRequired ? ' student-item-action' : ''}`}>
+    <div>
+      <b>{item.requirementName}</b>
+      <small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}{item.responsibleParty?` · ${item.responsibilityType==='INSTRUCTOR'?'Instructor':'Office'}: ${item.responsibleParty}`:''}{item.decidedAt?` · ${new Date(item.decidedAt).toLocaleDateString()}`:''}</small>
+      {!isApproved && item.instructions && <small className="instructions-note">{item.instructions}</small>}
+      {isActionRequired ? (
+        <small className="remark">
+          <b>What to settle:</b> {item.remark || `Coordinate with ${item.responsibleParty || 'this office/instructor'} to clear this requirement.`} — Once settled, they will mark this item Approved here.
+        </small>
+      ) : (
+        item.remark && <small className="remark">Reviewer note: {item.remark}</small>
+      )}
+    </div>
+    <div className="item-signoff">
+      <span className="print-sign-line">{isApproved?`${badgeText} · ${signMode}`:signMode}</span>
+      <span className={`status ${statusKey}`}>{badgeText}</span>
+    </div>
+  </div>;
+}
+
+function StudentRequestCard({ request }) {
+  const [filter, setFilter] = useState('All');
+  const [pendingPrint, setPendingPrint] = useState(false);
+
+  useEffect(() => {
+    if (pendingPrint && filter === 'All') {
+      setPendingPrint(false);
+      window.print();
+    }
+  }, [pendingPrint, filter]);
+
+  function handlePrint() {
+    if (filter !== 'All') {
+      setFilter('All');
+      setPendingPrint(true);
+    } else {
+      window.print();
+    }
+  }
+
+  const allItems = request.requirements || [];
+  const counts = useMemo(() => {
+    let pending = 0;
+    let rejected = 0;
+    let approved = 0;
+    for (const item of allItems) {
+      if (item.status === 'Approved') approved++;
+      else if (item.status === 'Rejected') rejected++;
+      else pending++;
+    }
+    return { all: allItems.length, pending, rejected, approved };
+  }, [allItems]);
+
+  const grouped = useMemo(() => {
+    const facultyAll = [];
+    const officeAll = [];
+    for (const item of allItems) {
+      if (String(item.responsibilityType || '').toUpperCase() === 'INSTRUCTOR') facultyAll.push(item);
+      else officeAll.push(item);
+    }
+    const facultyApproved = facultyAll.filter(i => i.status === 'Approved').length;
+    const officeApproved = officeAll.filter(i => i.status === 'Approved').length;
+    const facultyShown = facultyAll
+      .filter(i => matchesStudentFilter(i.status, filter))
+      .sort((a, b) => statusRank(a.status) - statusRank(b.status));
+    const officeShown = officeAll
+      .filter(i => matchesStudentFilter(i.status, filter))
+      .sort((a, b) => statusRank(a.status) - statusRank(b.status));
+    return {
+      facultyTotal: facultyAll.length,
+      facultyApproved,
+      facultyShown,
+      officeTotal: officeAll.length,
+      officeApproved,
+      officeShown
+    };
+  }, [allItems, filter]);
+
+  const pct = request.completion.mandatoryTotal
+    ? (request.completion.mandatoryApproved / request.completion.mandatoryTotal) * 100
+    : 0;
+  const qrSrc = svgToDataUri(request.verification?.qrSvg);
+
+  const filterChips = [
+    { key: 'All', label: `All (${counts.all})` },
+    { key: 'Pending', label: `Pending (${counts.pending})` },
+    { key: 'Rejected', label: `Action Required (${counts.rejected})` },
+    { key: 'Approved', label: `Cleared (${counts.approved})` }
+  ];
+
+  return <article className="request-card">
+    <div className="request-heading">
+      <div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div>
+      <div className="request-actions">
+        <button type="button" className="secondary no-print" onClick={handlePrint}>Print form</button>
+        <span className={`status ${request.completion.isComplete?'approved':(request.completion.mandatoryRejected>0?'rejected':'pending')}`}>{request.completion.displayLabel}</span>
+      </div>
+    </div>
+
+    {request.student && <dl className="student-form-meta">
+      <div><dt>Name</dt><dd>{request.student.fullName || '—'}</dd></div>
+      <div><dt>ID Number</dt><dd>{request.student.studentNumber || '—'}</dd></div>
+      <div><dt>Course / Year Level</dt><dd>{[request.student.programCode || request.student.programName, request.student.yearLevel].filter(Boolean).join(' · ') || '—'}</dd></div>
+      <div><dt>Contact No.</dt><dd>{request.student.contactNumber || '—'}</dd></div>
+      <div><dt>Semester / School Year</dt><dd>{request.academicPeriod || '—'}</dd></div>
+    </dl>}
+
+    <div className="progress-line">
+      <span className={request.completion.isComplete ? 'complete' : ''} style={{width:`${pct}%`}} />
+    </div>
+    <p className="muted small-text">{request.completion.mandatoryApproved} of {request.completion.mandatoryTotal} mandatory requirements approved</p>
+
+    {request.completion.mandatoryRejected > 0 && <button
+      type="button"
+      className="notice error action-banner-btn no-print"
+      onClick={() => setFilter(filter === 'Rejected' ? 'All' : 'Rejected')}
+    >
+      <b>Action Required ({request.completion.mandatoryRejected} {request.completion.mandatoryRejected === 1 ? 'item' : 'items'}):</b>{' '}
+      {filter === 'Rejected'
+        ? 'Showing Action Required items below. Click to show all requirements.'
+        : 'Click here to filter Action Required items and see what to settle.'}
+    </button>}
+
+    <div className="student-filter-bar no-print" role="tablist" aria-label="Filter clearance requirements">
+      {filterChips.map(chip => (
+        <button
+          key={chip.key}
+          type="button"
+          className={`chip-btn${filter === chip.key ? ' active' : ''}`}
+          onClick={() => setFilter(chip.key)}
+        >
+          {chip.label}
+        </button>
+      ))}
+    </div>
+
+    {grouped.facultyShown.length === 0 && grouped.officeShown.length === 0 && (
+      <p className="muted small-text" style={{marginTop:'14px'}}>No requirements match this filter.</p>
+    )}
+
+    {grouped.facultyShown.length > 0 && <section className="student-section">
+      <div className="section-group-head">
+        <h3>Subjects &amp; Adviser</h3>
+        <span className={`pill-count${filter === 'All' && grouped.facultyApproved === grouped.facultyTotal && grouped.facultyTotal > 0 ? ' cleared' : ''}`}>
+          {filter === 'All' ? `${grouped.facultyApproved}/${grouped.facultyTotal} cleared` : `${grouped.facultyShown.length} shown`}
+        </span>
+      </div>
+      {grouped.facultyShown.map(item => (
+        <StudentRequirementRow key={`${item.responsibilityType??'INSTRUCTOR'}-${item.recordId}`} item={item} />
+      ))}
+    </section>}
+
+    {grouped.officeShown.length > 0 && <section className="student-section">
+      <div className="section-group-head">
+        <h3>Offices &amp; Organizations</h3>
+        <span className={`pill-count${filter === 'All' && grouped.officeApproved === grouped.officeTotal && grouped.officeTotal > 0 ? ' cleared' : ''}`}>
+          {filter === 'All' ? `${grouped.officeApproved}/${grouped.officeTotal} cleared` : `${grouped.officeShown.length} shown`}
+        </span>
+      </div>
+      {grouped.officeShown.map(item => (
+        <StudentRequirementRow key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`} item={item} />
+      ))}
+    </section>}
+
+    {request.verification && <footer className="verification-box">
+      {qrSrc && <img src={qrSrc} alt={`Verification QR for ${request.verification.code}`} className="qr-img" />}
+      <div className="verification-details">
+        <span className="eyebrow">DIGITAL VERIFICATION</span>
+        <b>{request.verification.code}</b>
+        <p className="muted small-text">Scan QR or visit the verification link to confirm this clearance slip against live campus records.</p>
+        <a className="verify-link no-print" href={`/?verify=${encodeURIComponent(request.verification.code)}`} target="_blank" rel="noreferrer">
+          Open verification page
+        </a>
+      </div>
+    </footer>}
+  </article>;
+}
+
 function StudentDashboard({ user }) {
   const [requests,setRequests] = useState([]);
   const [error,setError] = useState('');
@@ -163,62 +475,42 @@ function StudentDashboard({ user }) {
       {error && <div className="notice error">{error}</div>}
       {busy && <p className="muted">Loading your clearance…</p>}
       {!busy && requests.length===0 && <div className="empty"><h2>No clearance request found</h2><p className="muted">Ask your administrator to assign a clearance template.</p></div>}
-      <section className="student-requests">{requests.map(request=><article className="request-card" key={request.requestId}>
-        <div className="request-heading"><div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div><div className="request-actions"><button type="button" className="secondary no-print" onClick={()=>window.print()}>Print form</button><span className={`status ${request.completion.isComplete?'approved':(request.completion.mandatoryRejected>0?'rejected':'pending')}`}>{request.completion.displayLabel}</span></div></div>
-        {request.student && <dl className="student-form-meta">
-          <div><dt>Name</dt><dd>{request.student.fullName || '—'}</dd></div>
-          <div><dt>ID Number</dt><dd>{request.student.studentNumber || '—'}</dd></div>
-          <div><dt>Course / Year Level</dt><dd>{[request.student.programCode || request.student.programName, request.student.yearLevel].filter(Boolean).join(' · ') || '—'}</dd></div>
-          <div><dt>Contact No.</dt><dd>{request.student.contactNumber || '—'}</dd></div>
-          <div><dt>Semester / School Year</dt><dd>{request.academicPeriod || '—'}</dd></div>
-        </dl>}
-        <div className="progress-line"><span style={{width:`${request.completion.mandatoryTotal ? request.completion.mandatoryApproved/request.completion.mandatoryTotal*100 : 0}%`}} /></div>
-        <p className="muted small-text">{request.completion.mandatoryApproved} of {request.completion.mandatoryTotal} mandatory requirements approved</p>
-        {request.completion.mandatoryRejected > 0 && <div className="notice error" style={{margin:'0.75rem 0'}}>
-          <b>Action Required ({request.completion.mandatoryRejected} {request.completion.mandatoryRejected === 1 ? 'item' : 'items'}):</b> Settle the highlighted requirement(s) below with the listed office or instructor. Once resolved, they will update your status to <b>Approved</b> here.
-        </div>}
-        {request.requirements.map(item=>{
-          const needsStamp = /stamp/i.test(item.instructions || '');
-          const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
-          const isActionRequired = item.status === 'Rejected';
-          const statusKey = item.status.toLowerCase();
-          const badgeText = item.status==='Approved'&&needsStamp ? 'Cleared & Stamped' : isActionRequired ? 'Action Required' : item.status;
-          return <div className={`student-item${isActionRequired ? ' student-item-action' : ''}`} key={`${item.responsibilityType??'OFFICE'}-${item.recordId}`}>
-            <div>
-              <b>{item.requirementName}</b>
-              <small>{item.requirementCode}{item.isMandatory?' · Mandatory':' · Optional'}{item.responsibleParty?` · ${item.responsibilityType==='INSTRUCTOR'?'Instructor':'Office'}: ${item.responsibleParty}`:''}{item.decidedAt?` · ${new Date(item.decidedAt).toLocaleDateString()}`:''}</small>
-              {item.instructions && <small className="instructions-note">{item.instructions}</small>}
-              {isActionRequired ? (
-                <small className="remark">
-                  <b>What to settle:</b> {item.remark || `Coordinate with ${item.responsibleParty || 'this office/instructor'} to clear this requirement.`} — Once settled, they will mark this item Approved here.
-                </small>
-              ) : (
-                item.remark && <small className="remark">Reviewer note: {item.remark}</small>
-              )}
-            </div>
-            <div className="item-signoff">
-              <span className="print-sign-line">{item.status==='Approved'?`${badgeText} · ${signMode}`:signMode}</span>
-              <span className={`status ${statusKey}`}>{badgeText}</span>
-            </div>
-          </div>;
-        })}
-      </article>)}</section>
+      <section className="student-requests">{requests.map(request=><StudentRequestCard key={request.requestId} request={request} />)}</section>
     </main>
   </>;
 }
 
 export default function App() {
+  const initialVerifyCode = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('verify');
+  }, []);
+  const [verifyMode, setVerifyMode] = useState(initialVerifyCode !== null);
   const [user,setUser] = useState(null);
-  const [checking,setChecking] = useState(true);
+  const [checking,setChecking] = useState(initialVerifyCode === null);
   const [loadError,setLoadError] = useState('');
+
   async function loadUser() {
+    setChecking(true);
     try { const result=await api('/api/me');setUser(result.user);setLoadError(''); }
     catch(e){ if(e.status!==401) setLoadError(e.message); setUser(null); }
     finally{setChecking(false);}
   }
-  useEffect(()=>{loadUser();},[]);
+
+  useEffect(()=>{
+    if (!verifyMode) loadUser();
+  },[verifyMode]);
+
+  function exitVerifyMode() {
+    window.history.replaceState({}, '', window.location.pathname);
+    setVerifyMode(false);
+  }
+
+  if (verifyMode) {
+    return <VerificationPage initialCode={initialVerifyCode || ''} onBack={exitVerifyMode} />;
+  }
   if(checking) return <main className="loading">Connecting to CDCMS…</main>;
-  if(!user) return <><Login onLogin={loadUser}/>{loadError&&<div className="floating-error">{loadError}</div>}</>;
+  if(!user) return <><Login onLogin={loadUser} onOpenVerify={() => setVerifyMode(true)} />{loadError&&<div className="floating-error">{loadError}</div>}</>;
   if(user.roles.includes('System Administrator')) return <AdminDashboard user={user} Header={Header} />;
   if(user.roles.includes('Administrative Office Personnel')) return <StaffDashboard user={user}/>;
   if(user.roles.includes('Instructor / Faculty Member')) return <InstructorDashboard user={user} Header={Header}/>;
