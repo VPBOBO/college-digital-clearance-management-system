@@ -19,7 +19,10 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.Locale;
 
 /**
@@ -132,8 +135,51 @@ public final class StaffReviewView {
         container.addView(filterScroll, UiKit.spaced(ctx, 0, 0, 0, 10));
 
         // Search input for quick queue lookup
-        EditText searchInput = UiKit.input(ctx, "Search student name, ID, or code…", false);
+        EditText searchInput = UiKit.input(ctx, "Search student name, ID, program, or code…", false);
         container.addView(searchInput, UiKit.spaced(ctx, 0, 0, 0, 8));
+
+        // Collect distinct Program and Requirement options from current queue
+        final List<String> programOptions = new ArrayList<>();
+        final Map<String, String> reqOptionsMap = new TreeMap<>();
+        {
+            Set<String> progSet = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            for (JSONObject item : allItems) {
+                String prog = UiKit.optText(item, "program_name") + " " +
+            UiKit.optText(item, "year_level").trim();
+                if (!prog.isEmpty()) progSet.add(prog);
+                String rCode = UiKit.optText(item, "requirement_code").trim();
+                String rName = UiKit.optText(item, "requirement_name").trim();
+                String rKey = !rCode.isEmpty() ? rCode : rName;
+                if (!rKey.isEmpty()) {
+                    reqOptionsMap.put(rKey, (!rCode.isEmpty() && !rName.isEmpty()) ? (rCode + " — " + rName) : rKey);
+                }
+            }
+            programOptions.addAll(progSet);
+        }
+        final List<String> reqKeys = new ArrayList<>(reqOptionsMap.keySet());
+        final String[] selectedProgram = { "" };
+        final String[] selectedReqKey = { "" };
+
+        // Secondary filter row: Program picker, Requirement picker, and Clear button
+        HorizontalScrollView subFilterScroll = new HorizontalScrollView(ctx);
+        subFilterScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout subFilterRow = new LinearLayout(ctx);
+        subFilterRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button programFilterBtn = UiKit.chip(ctx, "Program: All ▾", false);
+        Button reqFilterBtn = UiKit.chip(ctx, "Requirement: All ▾", false);
+        Button clearFiltersBtn = UiKit.chip(ctx, "Clear filters", false);
+        clearFiltersBtn.setVisibility(View.GONE);
+        if (!programOptions.isEmpty()) {
+            subFilterRow.addView(programFilterBtn, UiKit.wrapSpaced(ctx, 0, 0, 8, 0));
+        }
+        if (!reqKeys.isEmpty()) {
+            subFilterRow.addView(reqFilterBtn, UiKit.wrapSpaced(ctx, 0, 0, 8, 0));
+        }
+        subFilterRow.addView(clearFiltersBtn, UiKit.wrapSpaced(ctx, 0, 0, 0, 0));
+        subFilterScroll.addView(subFilterRow);
+        if (!programOptions.isEmpty() || !reqKeys.isEmpty()) {
+            container.addView(subFilterScroll, UiKit.spaced(ctx, 0, 0, 0, 8));
+        }
 
         TextView countView = UiKit.text(ctx, "", 12, true, UiKit.TEXT_MUTED);
         container.addView(countView, UiKit.spaced(ctx, 2, 0, 0, 10));
@@ -179,10 +225,25 @@ public final class StaffReviewView {
         Runnable[] renderRef = new Runnable[1];
         renderRef[0] = () -> {
             String q = searchInput.getText().toString().trim().toLowerCase(Locale.US);
+            String progF = selectedProgram[0];
+            String reqF = selectedReqKey[0];
+            boolean hasActiveSubFilter = !q.isEmpty() || !progF.isEmpty() || !reqF.isEmpty();
+
+            programFilterBtn.setText(progF.isEmpty() ? "Program: All ▾" : ("Program: " + progF + " ▾"));
+            reqFilterBtn.setText(reqF.isEmpty() ? "Requirement: All ▾" : ("Req: " + reqF + " ▾"));
+            clearFiltersBtn.setVisibility(hasActiveSubFilter ? View.VISIBLE : View.GONE);
+
             listHolder.removeAllViews();
             visibleApprovableIds.clear();
             int shown = 0;
             for (JSONObject item : allItems) {
+                if (!progF.isEmpty() && !progF.equalsIgnoreCase(UiKit.optText(item, "program_name").trim())) continue;
+                if (!reqF.isEmpty()) {
+                    String rCode = UiKit.optText(item, "requirement_code").trim();
+                    String rName = UiKit.optText(item, "requirement_name").trim();
+                    String rKey = !rCode.isEmpty() ? rCode : rName;
+                    if (!reqF.equalsIgnoreCase(rKey)) continue;
+                }
                 if (!matchesQuery(item, q)) continue;
                 String recId = UiKit.optText(item, "record_id");
                 if (isApprovable(item) && !recId.isEmpty()) {
@@ -195,17 +256,77 @@ public final class StaffReviewView {
                 shown++;
             }
             syncBulkBar.run();
-            countView.setText(shown + " item" + (shown == 1 ? "" : "s") + " (" + filterLabel(activeFilter) + ")");
+            String countText = hasActiveSubFilter
+                ? (shown + " of " + allItems.size() + " item" + (allItems.size() == 1 ? "" : "s") + " (" + filterLabel(activeFilter) + ")")
+                : (shown + " item" + (shown == 1 ? "" : "s") + " (" + filterLabel(activeFilter) + ")");
+            countView.setText(countText);
             if (shown == 0) {
                 LinearLayout empty = UiKit.card(ctx);
                 empty.addView(UiKit.text(ctx, "No matching review items", 15, true, UiKit.TEXT_DARK));
                 empty.addView(
-                    UiKit.text(ctx, q.isEmpty() ? "Queue is clear for the " + filterLabel(activeFilter) + " filter." : "Try clearing the search box or switching status filters.", 13, false, UiKit.TEXT_MUTED),
+                    UiKit.text(
+                        ctx,
+                        !hasActiveSubFilter
+                            ? "Queue is clear for the " + filterLabel(activeFilter) + " filter."
+                            : "Try clearing search or Program/Requirement filters, or switch status tabs.",
+                        13,
+                        false,
+                        UiKit.TEXT_MUTED
+                    ),
                     UiKit.spaced(ctx, 0, 4, 0, 0)
                 );
                 listHolder.addView(empty, UiKit.spaced(ctx, 0, 2, 0, 8));
             }
         };
+
+        programFilterBtn.setOnClickListener(v -> {
+            String[] labels = new String[programOptions.size() + 1];
+            labels[0] = "All programs";
+            int checkedIdx = 0;
+            for (int i = 0; i < programOptions.size(); i++) {
+                labels[i + 1] = programOptions.get(i);
+                if (programOptions.get(i).equalsIgnoreCase(selectedProgram[0])) checkedIdx = i + 1;
+            }
+            new AlertDialog.Builder(ctx)
+                .setTitle("Filter by Program")
+                .setSingleChoiceItems(labels, checkedIdx, (dialog, which) -> {
+                    selectedProgram[0] = which == 0 ? "" : programOptions.get(which - 1);
+                    dialog.dismiss();
+                    renderRef[0].run();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        });
+
+        reqFilterBtn.setOnClickListener(v -> {
+            String[] labels = new String[reqKeys.size() + 1];
+            labels[0] = "All requirements";
+            int checkedIdx = 0;
+            for (int i = 0; i < reqKeys.size(); i++) {
+                String k = reqKeys.get(i);
+                labels[i + 1] = reqOptionsMap.get(k);
+                if (k.equalsIgnoreCase(selectedReqKey[0])) checkedIdx = i + 1;
+            }
+            new AlertDialog.Builder(ctx)
+                .setTitle("Filter by Requirement")
+                .setSingleChoiceItems(labels, checkedIdx, (dialog, which) -> {
+                    selectedReqKey[0] = which == 0 ? "" : reqKeys.get(which - 1);
+                    dialog.dismiss();
+                    renderRef[0].run();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        });
+
+        clearFiltersBtn.setOnClickListener(v -> {
+            selectedProgram[0] = "";
+            selectedReqKey[0] = "";
+            if (searchInput.getText().length() > 0) {
+                searchInput.setText("");
+            } else {
+                renderRef[0].run();
+            }
+        });
 
         selectAllBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (syncingSelectAll[0]) return;
