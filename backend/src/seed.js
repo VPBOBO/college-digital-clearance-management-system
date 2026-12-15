@@ -195,13 +195,13 @@ async function main() {
   const officeB = await ensureCodeRecord('offices', 'OFFICE-B', 'Sample Office B');
 
   stage = 'create only missing demo accounts';
-  const adminId = await ensureAccount('admin', 'Sample System Administrator');
-  const reviewerAId = await ensureAccount('reviewer-a', 'Sample Office Reviewer A');
-  const reviewerBId = await ensureAccount('reviewer-b', 'Sample Office Reviewer B');
-  const instructorAId = await ensureAccount('instructor-a', 'Sample Instructor A');
-  const instructorBId = await ensureAccount('instructor-b', 'Sample Instructor B');
-  const studentAId = await ensureAccount('student-a', 'Sample Student A');
-  const studentBId = await ensureAccount('student-b', 'Sample Student B');
+  const adminId = await ensureAccount('admin', 'Admin 1');
+  const reviewerAId = await ensureAccount('reviewer-a', 'Office Staff 1');
+  const reviewerBId = await ensureAccount('reviewer-b', 'Office Staff 2');
+  const instructorAId = await ensureAccount('instructor-a', 'Instructor 1');
+  const instructorBId = await ensureAccount('instructor-b', 'Instructor 2');
+  const studentAId = await ensureAccount('student-a', 'Student 1');
+  const studentBId = await ensureAccount('student-b', 'Student 2');
 
   stage = 'ensure role and office assignments';
   await ensureRole(adminId, 'System Administrator');
@@ -215,8 +215,8 @@ async function main() {
   await ensureOfficeAssignment(reviewerBId, officeB);
 
   stage = 'ensure student profiles';
-  const studentA = await ensureStudentProfile(studentAId, 'DEMO-STU-001', 'Sample Student A', programA);
-  const studentB = await ensureStudentProfile(studentBId, 'DEMO-STU-002', 'Sample Student B', programB);
+  const studentA = await ensureStudentProfile(studentAId, 'DEMO-STU-001', 'Student 1', programA);
+  const studentB = await ensureStudentProfile(studentBId, 'DEMO-STU-002', 'Student 2', programB);
 
   stage = 'ensure requirements and template';
   const requirementA = await ensureRequirement('REQ-A', 'Sample Requirement A', officeA);
@@ -231,7 +231,7 @@ async function main() {
     studentProfileId: studentA,
     academicPeriodId: periodId,
     code: 'INST-A',
-    label: 'Sample Instructor Clearance A',
+    label: 'Instructor Clearance 1',
     instructions: 'Submit sample class project deliverables before approval.',
     mandatory: true,
     remarkFlag: 'REQUIRED'
@@ -241,7 +241,7 @@ async function main() {
     studentProfileId: studentB,
     academicPeriodId: periodId,
     code: 'INST-B',
-    label: 'Sample Instructor Clearance B',
+    label: 'Instructor Clearance 2',
     instructions: 'Return sample laboratory kit before approval.',
     mandatory: true,
     remarkFlag: 'OPTIONAL'

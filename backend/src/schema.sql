@@ -249,7 +249,7 @@ CREATE TABLE IF NOT EXISTS app_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_app_sessions_expiry ON app_sessions(expires_at);
 
--- Upgrade-safe incremental P3 columns
+-- Upgrade-safe incremental columns
 ALTER TABLE programs
   ADD COLUMN IF NOT EXISTS department_id BIGINT REFERENCES departments(id) ON DELETE RESTRICT;
 

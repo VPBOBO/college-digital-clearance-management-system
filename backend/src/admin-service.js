@@ -947,7 +947,7 @@ export async function assignClearance(pool, actorUserId, body) {
   });
 }
 
-// --- Instructor Student Assignments (P4 demo-only responsibility model; IR-I03 remains open) ---
+// --- Instructor Student Assignments ---
 
 export const instructorAssignmentsService = {
   async list(pool) {
