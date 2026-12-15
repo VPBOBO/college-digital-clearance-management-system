@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { api } from './api.js';
 import AdminStudentImportCard from './AdminStudentImportCard.jsx';
 
@@ -12,12 +12,71 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
   const [editSpId, setEditSpId] = useState(null);
   const [editSp, setEditSp] = useState({ studentNumber: '', fullName: '', programId: '', classificationId: '', yearLevel: '', contactNumber: '' });
 
+  // Filters: User Accounts
+  const [uSearch, setUSearch] = useState('');
+  const [uRole, setURole] = useState('');
+  const [uStatus, setUStatus] = useState('');
+
+  // Filters: Office Staff Assignments
+  const [staffSearch, setStaffSearch] = useState('');
+  const [staffOffice, setStaffOffice] = useState('');
+  const [staffStatus, setStaffStatus] = useState('');
+
+  // Filters: Student Profiles
+  const [spSearch, setSpSearch] = useState('');
+  const [spProgram, setSpProgram] = useState('');
+  const [spYear, setSpYear] = useState('');
+  const [spStatus, setSpStatus] = useState('');
+
   async function run(fn, msg) {
     setBusy(true);
     try { await fn(); await onChanged(msg); }
     catch (err) { onError(err.message); }
     finally { setBusy(false); }
   }
+
+  const filteredUsers = useMemo(() => {
+    const q = uSearch.trim().toLowerCase();
+    return data.users.filter((u) => {
+      if (uRole && !(u.roles ?? []).includes(uRole)) return false;
+      if (uStatus === 'active' && !u.is_active) return false;
+      if (uStatus === 'inactive' && u.is_active) return false;
+      if (!q) return true;
+      return `${u.id} ${u.username} ${u.display_name} ${(u.roles ?? []).join(' ')}`.toLowerCase().includes(q);
+    });
+  }, [data.users, uSearch, uRole, uStatus]);
+
+  const filteredStaff = useMemo(() => {
+    const q = staffSearch.trim().toLowerCase();
+    return data.staffAssignments.filter((a) => {
+      if (staffOffice && String(a.office_id) !== staffOffice) return false;
+      if (staffStatus === 'active' && !a.is_active) return false;
+      if (staffStatus === 'inactive' && a.is_active) return false;
+      if (!q) return true;
+      return `${a.username} ${a.display_name} ${a.office_code} ${a.office_name}`.toLowerCase().includes(q);
+    });
+  }, [data.staffAssignments, staffSearch, staffOffice, staffStatus]);
+
+  const yearLevels = useMemo(() => {
+    const set = new Set(data.studentProfiles.map((sp) => (sp.year_level || '').trim()).filter(Boolean));
+    return [...set].sort();
+  }, [data.studentProfiles]);
+
+  const filteredProfiles = useMemo(() => {
+    const q = spSearch.trim().toLowerCase();
+    return data.studentProfiles.filter((sp) => {
+      if (spProgram && String(sp.program_id) !== spProgram) return false;
+      if (spYear && (sp.year_level || '').trim() !== spYear) return false;
+      if (spStatus === 'active' && !sp.is_active) return false;
+      if (spStatus === 'inactive' && sp.is_active) return false;
+      if (!q) return true;
+      return `${sp.student_number} ${sp.full_name} ${sp.username} ${sp.program_code} ${sp.contact_number || ''}`.toLowerCase().includes(q);
+    });
+  }, [data.studentProfiles, spSearch, spProgram, spYear, spStatus]);
+
+  const hasUserFilter = Boolean(uSearch || uRole || uStatus);
+  const hasStaffFilter = Boolean(staffSearch || staffOffice || staffStatus);
+  const hasSpFilter = Boolean(spSearch || spProgram || spYear || spStatus);
 
   return (
     <div className="admin-stack">
@@ -26,7 +85,9 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
       <section className="admin-card">
         <div className="admin-card-head">
           <h3>User Accounts</h3>
-          <span className="pill-count">{data.users.length}</span>
+          <span className="pill-count">
+            {hasUserFilter ? `${filteredUsers.length} / ${data.users.length}` : data.users.length}
+          </span>
         </div>
         <form className="inline-form" onSubmit={(e) => {
           e.preventDefault();
@@ -43,13 +104,38 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
           </select>
           <button className="primary compact" disabled={busy}>Create user</button>
         </form>
+
+        <div className="inline-form" style={{ marginTop: 8, marginBottom: 10 }}>
+          <input
+            type="search"
+            placeholder="Search username or display name…"
+            value={uSearch}
+            onChange={(e) => setUSearch(e.target.value)}
+            aria-label="Search user accounts"
+          />
+          <select value={uRole} onChange={(e) => setURole(e.target.value)} aria-label="Filter users by role">
+            <option value="">All roles</option>
+            {data.roles.map((r) => <option key={r.id ?? r.name} value={r.name}>{r.name}</option>)}
+          </select>
+          <select value={uStatus} onChange={(e) => setUStatus(e.target.value)} aria-label="Filter users by status">
+            <option value="">All statuses</option>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
+          </select>
+          {hasUserFilter && (
+            <button type="button" className="secondary compact" onClick={() => { setUSearch(''); setURole(''); setUStatus(''); }}>
+              Clear
+            </button>
+          )}
+        </div>
+
         <div className="table-scroll">
           <table className="admin-table">
             <thead>
               <tr><th>ID</th><th>Username</th><th>Display Name</th><th>Roles</th><th>Status</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              {data.users.map((u) => (
+              {filteredUsers.map((u) => (
                 <tr key={u.id}>
                   <td>{u.id}</td>
                   <td><code>{u.username}</code></td>
@@ -99,6 +185,9 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
                   </td>
                 </tr>
               ))}
+              {filteredUsers.length === 0 && (
+                <tr><td colSpan={6} className="muted">No user accounts match the current filters.</td></tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -108,7 +197,9 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
         <section className="admin-card">
           <div className="admin-card-head">
             <h3>Office Staff Assignments</h3>
-            <span className="pill-count">{data.staffAssignments.length}</span>
+            <span className="pill-count">
+              {hasStaffFilter ? `${filteredStaff.length} / ${data.staffAssignments.length}` : data.staffAssignments.length}
+            </span>
           </div>
           <form className="inline-form" onSubmit={(e) => {
             e.preventDefault();
@@ -130,11 +221,36 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
             </select>
             <button className="primary compact" disabled={busy}>Assign</button>
           </form>
+
+          <div className="inline-form" style={{ marginTop: 8, marginBottom: 10 }}>
+            <input
+              type="search"
+              placeholder="Search staff or office…"
+              value={staffSearch}
+              onChange={(e) => setStaffSearch(e.target.value)}
+              aria-label="Search office staff assignments"
+            />
+            <select value={staffOffice} onChange={(e) => setStaffOffice(e.target.value)} aria-label="Filter assignments by office">
+              <option value="">All offices</option>
+              {data.offices.map((o) => <option key={o.id} value={o.id}>{o.code} — {o.name}</option>)}
+            </select>
+            <select value={staffStatus} onChange={(e) => setStaffStatus(e.target.value)} aria-label="Filter assignments by status">
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+            {hasStaffFilter && (
+              <button type="button" className="secondary compact" onClick={() => { setStaffSearch(''); setStaffOffice(''); setStaffStatus(''); }}>
+                Clear
+              </button>
+            )}
+          </div>
+
           <div className="table-scroll">
             <table className="admin-table">
               <thead><tr><th>Staff</th><th>Office</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
-                {data.staffAssignments.map((a) => (
+                {filteredStaff.map((a) => (
                   <tr key={a.id}>
                     <td>{a.display_name} <code>({a.username})</code></td>
                     <td>{a.office_code} — {a.office_name}</td>
@@ -149,6 +265,9 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
                     </td>
                   </tr>
                 ))}
+                {filteredStaff.length === 0 && (
+                  <tr><td colSpan={4} className="muted">No staff assignments match the current filters.</td></tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -157,7 +276,9 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
         <section className="admin-card">
           <div className="admin-card-head">
             <h3>Student Profiles</h3>
-            <span className="pill-count">{data.studentProfiles.length}</span>
+            <span className="pill-count">
+              {hasSpFilter ? `${filteredProfiles.length} / ${data.studentProfiles.length}` : data.studentProfiles.length}
+            </span>
           </div>
           <form className="inline-form" onSubmit={(e) => {
             e.preventDefault();
@@ -195,11 +316,40 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
             <input placeholder="Contact no. (opt)" value={spForm.contactNumber} onChange={(e) => setSpForm({ ...spForm, contactNumber: e.target.value })} />
             <button className="primary compact" disabled={busy}>Add profile</button>
           </form>
+
+          <div className="inline-form" style={{ marginTop: 8, marginBottom: 10 }}>
+            <input
+              type="search"
+              placeholder="Search student #, name, or username…"
+              value={spSearch}
+              onChange={(e) => setSpSearch(e.target.value)}
+              aria-label="Search student profiles"
+            />
+            <select value={spProgram} onChange={(e) => setSpProgram(e.target.value)} aria-label="Filter student profiles by program">
+              <option value="">All programs</option>
+              {data.programs.map((p) => <option key={p.id} value={p.id}>{p.code}</option>)}
+            </select>
+            <select value={spYear} onChange={(e) => setSpYear(e.target.value)} aria-label="Filter student profiles by year level">
+              <option value="">All years</option>
+              {yearLevels.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+            <select value={spStatus} onChange={(e) => setSpStatus(e.target.value)} aria-label="Filter student profiles by status">
+              <option value="">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+            {hasSpFilter && (
+              <button type="button" className="secondary compact" onClick={() => { setSpSearch(''); setSpProgram(''); setSpYear(''); setSpStatus(''); }}>
+                Clear
+              </button>
+            )}
+          </div>
+
           <div className="table-scroll">
             <table className="admin-table">
               <thead><tr><th>Student #</th><th>Name</th><th>Program</th><th>Year Level</th><th>Contact No.</th><th>Status</th><th>Action</th></tr></thead>
               <tbody>
-                {data.studentProfiles.map((sp) => (
+                {filteredProfiles.map((sp) => (
                   <tr key={sp.id}>
                     <td>
                       {editSpId === sp.id
@@ -272,6 +422,9 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
                     </td>
                   </tr>
                 ))}
+                {filteredProfiles.length === 0 && (
+                  <tr><td colSpan={7} className="muted">No student profiles match the current filters.</td></tr>
+                )}
               </tbody>
             </table>
           </div>
