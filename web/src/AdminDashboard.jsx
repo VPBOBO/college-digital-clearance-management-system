@@ -122,7 +122,7 @@ export default function AdminDashboard({ user, Header }) {
       <main className="page-wrap admin-wrap">
         <div className="page-heading">
           <div>
-            <p className="eyebrow">SYSTEM ADMINISTRATION · P3 PORTAL</p>
+            <p className="eyebrow">SYSTEM ADMINISTRATION</p>
             <h1>System Admin Workspace</h1>
             <p className="muted">Configure catalogs, users, templates, and clearance assignments. Changes snapshot into new assignments without altering historical records.</p>
           </div>

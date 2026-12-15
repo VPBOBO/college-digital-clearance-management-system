@@ -41,7 +41,7 @@ echo "  API (Local)   : http://127.0.0.1:3000"
 if [ -n "$LAN_IP" ]; then
   echo "  Phone (Wi-Fi) : $LAN_IP  (auto-normalizes to http://$LAN_IP:3000 in Android)"
 fi
-echo "  Demo logins   : juan.delacruz | librarian | inst-it301 | admin  (password: test123)"
+echo "  Demo logins   : student1 | librarian | instructor1 | admin  (password: test123)"
 echo "  Presets       : cd backend && npm run db:demo-state -- fresh | deficiency | almost-done"
 echo ""
 

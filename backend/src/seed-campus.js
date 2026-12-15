@@ -31,7 +31,11 @@ async function ensureAccount(username, displayName) {
      VALUES ($1, $2, $3, TRUE) ON CONFLICT (username) DO NOTHING RETURNING id`,
     [username, displayName, hash]
   );
-  if (res.rowCount === 1) { createdAccounts.push(username); return res.rows[0].id; }
+  if (res.rowCount === 1) {
+    createdAccounts.push(username);
+    return res.rows[0].id;
+  }
+  await pool.query('UPDATE user_accounts SET display_name = $2 WHERE username = $1', [username, displayName]);
   return (await pool.query('SELECT id FROM user_accounts WHERE username = $1', [username])).rows[0].id;
 }
 
@@ -66,7 +70,7 @@ async function main() {
   const bsitId = await ensureByCode('programs', 'name', 'BSIT', 'BS Information Technology', 'department_id', deptId);
   const bscsId = await ensureByCode('programs', 'name', 'BSCS', 'BS Computer Science', 'department_id', deptId);
 
-  const adminId = await ensureAccount('admin', 'System Administrator');
+  const adminId = await ensureAccount('admin', 'Admin 1');
   await ensureRole(adminId, 'System Administrator');
 
   stage = 'ensure offices, orgs, and staff';
@@ -76,18 +80,18 @@ async function main() {
   );
 
   const offices = [
-    ['LIB', 'Librarian', 'CLR-LIB', 'Library Clearance', 'Return borrowed books and settle fines. (Signature & Stamp)', 'librarian', 'Maria Santos - Librarian'],
-    ['REG', 'Registrar', 'CLR-REG', 'Registrar Clearance', 'Verify student records and pending credentials. (Signature & Stamp)', 'registrar', 'Elena Reyes - Registrar'],
-    ['CASH', 'Cashier', 'CLR-CASH', 'Cashier Clearance', 'Present official receipts for tuition and fees. (Signature & Stamp)', 'cashier', 'Roberto Cruz - Cashier'],
-    ['GUID', 'Guidance Counselor', 'CLR-GUID', 'Guidance Office Clearance', 'Complete student inventory and counseling check. (Signature)', 'guidance', 'Liza Mendoza - Guidance Counselor'],
-    ['ADM', 'Admission in-Charge', 'CLR-ADM', 'Admission Clearance', 'Verify Form 137, birth certificate, and admission file. (Signature & Stamp)', 'admission', 'Grace Bautista - Admission in-Charge'],
-    ['ACCT', 'Accounting in-Charge', 'CLR-ACCT', 'Accounting Clearance', 'Settle remaining balance and verify ledger. (Signature & Stamp)', 'accounting', 'Daniel Villanueva - Accounting in-Charge'],
-    ['SOC-TREAS', 'Society Treasurer', 'CLR-SOC-TREAS', 'Society Treasurer', 'Settle course society dues. (Signature)', 'soc-treasurer', 'Camille Flores - Society Treasurer'],
-    ['SOC-PRES', 'Society President', 'CLR-SOC-PRES', 'Society President', 'Confirm society activity attendance. (Signature)', 'soc-president', 'Miguel Torres - Society President'],
-    ['SOC-ADV', 'Society Adviser', 'CLR-SOC-ADV', 'Society Adviser', 'Endorsement after society officer sign-offs. (Signature)', 'soc-adviser', 'Prof. Ramon Navarro - Society Adviser'],
-    ['SSC-TREAS', 'SSC Treasurer', 'CLR-SSC-TREAS', 'SSC Treasurer', 'Settle Supreme Student Council fees. (Signature)', 'ssc-treasurer', 'Trisha Aquino - SSC Treasurer'],
-    ['SSC-PRES', 'SSC President', 'CLR-SSC-PRES', 'SSC President', 'Verify student council clearance endorsement. (Signature)', 'ssc-president', 'Joshua Lim - SSC President'],
-    ['SSC-ADV', 'SSC Adviser', 'CLR-SSC-ADV', 'SSC Adviser', 'Final endorsement from the SSC Adviser. (Signature)', 'ssc-adviser', 'Dr. Teresa Morales - SSC Adviser']
+    ['LIB', 'Librarian', 'CLR-LIB', 'Library Clearance', 'Return borrowed books and settle fines. (Signature & Stamp)', 'librarian', 'Office Staff 1 (Librarian)'],
+    ['REG', 'Registrar', 'CLR-REG', 'Registrar Clearance', 'Verify student records and pending credentials. (Signature & Stamp)', 'registrar', 'Office Staff 2 (Registrar)'],
+    ['CASH', 'Cashier', 'CLR-CASH', 'Cashier Clearance', 'Present official receipts for tuition and fees. (Signature & Stamp)', 'cashier', 'Office Staff 3 (Cashier)'],
+    ['GUID', 'Guidance Counselor', 'CLR-GUID', 'Guidance Office Clearance', 'Complete student inventory and counseling check. (Signature)', 'guidance', 'Office Staff 4 (Guidance)'],
+    ['ADM', 'Admission in-Charge', 'CLR-ADM', 'Admission Clearance', 'Verify Form 137, birth certificate, and admission file. (Signature & Stamp)', 'admission', 'Office Staff 5 (Admission)'],
+    ['ACCT', 'Accounting in-Charge', 'CLR-ACCT', 'Accounting Clearance', 'Settle remaining balance and verify ledger. (Signature & Stamp)', 'accounting', 'Office Staff 6 (Accounting)'],
+    ['SOC-TREAS', 'Society Treasurer', 'CLR-SOC-TREAS', 'Society Treasurer', 'Settle course society dues. (Signature)', 'soc-treasurer', 'Office Staff 7 (Society Treasurer)'],
+    ['SOC-PRES', 'Society President', 'CLR-SOC-PRES', 'Society President', 'Confirm society activity attendance. (Signature)', 'soc-president', 'Office Staff 8 (Society President)'],
+    ['SOC-ADV', 'Society Adviser', 'CLR-SOC-ADV', 'Society Adviser', 'Endorsement after society officer sign-offs. (Signature)', 'soc-adviser', 'Office Staff 9 (Society Adviser)'],
+    ['SSC-TREAS', 'SSC Treasurer', 'CLR-SSC-TREAS', 'SSC Treasurer', 'Settle Supreme Student Council fees. (Signature)', 'ssc-treasurer', 'Office Staff 10 (SSC Treasurer)'],
+    ['SSC-PRES', 'SSC President', 'CLR-SSC-PRES', 'SSC President', 'Verify student council clearance endorsement. (Signature)', 'ssc-president', 'Office Staff 11 (SSC President)'],
+    ['SSC-ADV', 'SSC Adviser', 'CLR-SSC-ADV', 'SSC Adviser', 'Final endorsement from the SSC Adviser. (Signature)', 'ssc-adviser', 'Office Staff 12 (SSC Adviser)']
   ];
 
   for (const [oCode, oName, rCode, rName, instr, user, disp] of offices) {
@@ -114,14 +118,14 @@ async function main() {
 
   stage = 'ensure subject adviser and instructors';
   const facultyAccounts = [
-    ['adviser-it3a', 'Prof. Evelyn Garcia (Subject Adviser)'],
-    ['inst-it301', 'Engr. Carlo Mendoza'],
-    ['inst-it302', 'Prof. Patricia Ramos'],
-    ['inst-it303', 'Mr. Kevin Dela Cruz'],
-    ['inst-it304', 'Ms. Andrea Soriano'],
-    ['inst-it305', 'Engr. Paolo Villanueva'],
-    ['inst-cs201', 'Dr. Marco Bautista'],
-    ['inst-cs202', 'Prof. Clara Santos']
+    ['adviser1', 'Adviser 1'],
+    ['instructor1', 'Instructor 1'],
+    ['instructor2', 'Instructor 2'],
+    ['instructor3', 'Instructor 3'],
+    ['instructor4', 'Instructor 4'],
+    ['instructor5', 'Instructor 5'],
+    ['instructor6', 'Instructor 6'],
+    ['instructor7', 'Instructor 7']
   ];
   const facultyIdByUser = {};
   for (const [user, disp] of facultyAccounts) {
@@ -131,30 +135,33 @@ async function main() {
   }
 
   const subjects = {
-    'ADV-CLASS': { user: 'adviser-it3a', code: 'ADV-CLASS', label: 'Subject / Class Adviser', instr: 'Verify clearance completeness and class attendance. (Signature)' },
-    'IT-301':    { user: 'inst-it301',   code: 'IT-301',    label: 'IT 301 - Systems Integration & Architecture', instr: 'Submit final systems project and lab activities. (Signature)' },
-    'IT-302':    { user: 'inst-it302',   code: 'IT-302',    label: 'IT 302 - Information Assurance & Security', instr: 'Complete security audit lab and final exam. (Signature)' },
-    'IT-303':    { user: 'inst-it303',   code: 'IT-303',    label: 'IT 303 - Web Systems & Technologies', instr: 'Submit deployed web app and source repository. (Signature)' },
-    'IT-304':    { user: 'inst-it304',   code: 'IT-304',    label: 'IT 304 - Advanced Database Systems', instr: 'Submit ERD, SQL scripts, and lab practical. (Signature)' },
-    'IT-305':    { user: 'inst-it305',   code: 'IT-305',    label: 'IT 305 - Mobile Application Development', instr: 'Demo working Android APK and final presentation. (Signature)' },
-    'CS-201':    { user: 'inst-cs201',   code: 'CS-201',    label: 'CS 201 - Data Structures & Algorithms', instr: 'Submit algorithm benchmarks and final machine problem. (Signature)' },
-    'CS-202':    { user: 'inst-cs202',   code: 'CS-202',    label: 'CS 202 - Operating Systems', instr: 'Complete process scheduling lab and oral defense. (Signature)' },
-    'CS-203':    { user: 'inst-it301',   code: 'CS-203',    label: 'CS 203 - Computer Architecture', instr: 'Submit assembly lab portfolio and final exam. (Signature)' }
+    'ADV-CLASS': { user: 'adviser1',    code: 'ADV-CLASS', label: 'Subject / Class Adviser', instr: 'Verify clearance completeness and class attendance. (Signature)' },
+    'IT-301':    { user: 'instructor1', code: 'IT-301',    label: 'IT 301 - Systems Integration & Architecture', instr: 'Submit systems project and lab activities. (Signature)' },
+    'IT-302':    { user: 'instructor2', code: 'IT-302',    label: 'IT 302 - Information Assurance & Security', instr: 'Complete security audit lab and exam. (Signature)' },
+    'IT-303':    { user: 'instructor3', code: 'IT-303',    label: 'IT 303 - Web Systems & Technologies', instr: 'Submit deployed web app and source repository. (Signature)' },
+    'IT-304':    { user: 'instructor4', code: 'IT-304',    label: 'IT 304 - Advanced Database Systems', instr: 'Submit ERD, SQL scripts, and lab practical. (Signature)' },
+    'IT-305':    { user: 'instructor5', code: 'IT-305',    label: 'IT 305 - Mobile Application Development', instr: 'Demo working Android APK and presentation. (Signature)' },
+    'CS-201':    { user: 'instructor6', code: 'CS-201',    label: 'CS 201 - Data Structures & Algorithms', instr: 'Submit algorithm benchmarks and machine problem. (Signature)' },
+    'CS-202':    { user: 'instructor7', code: 'CS-202',    label: 'CS 202 - Operating Systems', instr: 'Complete process scheduling lab and oral defense. (Signature)' },
+    'CS-203':    { user: 'instructor1', code: 'CS-203',    label: 'CS 203 - Computer Architecture', instr: 'Submit assembly lab portfolio and exam. (Signature)' }
   };
 
   stage = 'ensure students and assign clearance';
   const students = [
-    // Regular BSIT student: 5 distinct subjects with 5 distinct instructors + Class Adviser (18 mandatory items)
     {
-      user: 'juan.delacruz', stuNo: '2024-00123', fullName: 'Juan Dela Cruz',
-      progId: bsitId, classId: regClassId, yearLevel: '3rd Year', contact: '0917-555-0142',
+      user: 'student1', stuNo: '2024-0001', fullName: 'Student 1',
+      progId: bsitId, classId: regClassId, yearLevel: '3rd Year', contact: '0900-000-0001',
       subjectCodes: ['ADV-CLASS', 'IT-301', 'IT-302', 'IT-303', 'IT-304', 'IT-305']
     },
-    // Irregular BSCS student: 4 subjects across 3 instructors (inst-it301 teaches both IT-301 & CS-203) + Class Adviser (17 mandatory items)
     {
-      user: 'maria.reyes', stuNo: '2024-00456', fullName: 'Maria Clara Reyes',
-      progId: bscsId, classId: irregClassId, yearLevel: '2nd Year', contact: '0918-555-0198',
+      user: 'student2', stuNo: '2024-0002', fullName: 'Student 2',
+      progId: bscsId, classId: irregClassId, yearLevel: '2nd Year', contact: '0900-000-0002',
       subjectCodes: ['ADV-CLASS', 'CS-201', 'CS-202', 'IT-301', 'CS-203']
+    },
+    {
+      user: 'student3', stuNo: '2024-0003', fullName: 'Student 3',
+      progId: bsitId, classId: regClassId, yearLevel: '2nd Year', contact: '0900-000-0003',
+      subjectCodes: ['ADV-CLASS', 'IT-301', 'IT-302', 'IT-303']
     }
   ];
 
@@ -165,7 +172,8 @@ async function main() {
       `INSERT INTO student_profiles (user_id, student_number, full_name, program_id, classification_id, year_level, contact_number, is_active)
        VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
        ON CONFLICT (student_number) DO UPDATE
-         SET classification_id = EXCLUDED.classification_id,
+         SET full_name = EXCLUDED.full_name,
+             classification_id = EXCLUDED.classification_id,
              year_level = COALESCE(student_profiles.year_level, EXCLUDED.year_level),
              contact_number = COALESCE(student_profiles.contact_number, EXCLUDED.contact_number)`,
       [uid, s.stuNo, s.fullName, s.progId, s.classId, s.yearLevel, s.contact]

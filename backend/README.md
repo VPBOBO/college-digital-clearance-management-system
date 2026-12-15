@@ -1,31 +1,40 @@
-# CDCMS Backend API
+# CDCMS Backend
 
-Express + PostgreSQL API handling authentication, role- and ownership-based authorization, assignment-time requirement snapshots, append-only decision/audit history, and completion progress calculation.
+Node.js, Express, and PostgreSQL API for the web portal and Android app.
 
-## Setup & Local Server
+## Setup
 
-    npm ci
-    cp .env.example .env
-    npm run db:setup
-    npm start
+```bash
+npm ci
+cp .env.example .env
+npm run db:migrate
+npm run db:seed:campus
+npm start
+```
 
-The API listens on `http://127.0.0.1:3000` (`GET /api/health`).
+Health check: `GET http://127.0.0.1:3000/api/health`.
 
-## Demo Database Presets
+## Demo presets
 
-    npm run db:reset-demo                   # Reset to fresh (0/18 Pending)
-    npm run db:demo-state -- deficiency     # 2 Approved, 1 Rejected, 14 Pending
-    npm run db:demo-state -- almost-done    # 17/18 Approved, 1 Pending
+```bash
+npm run db:reset-demo                 # reset student1 clearance to Pending
+npm run db:demo-state -- deficiency   # 2 Approved, 1 Rejected
+npm run db:demo-state -- almost-done  # leave 1 Pending item
+```
 
-## Automated Tests
+## Tests
 
 Unit tests:
 
-    npm test
+```bash
+npm test
+```
 
-PostgreSQL integration and end-to-end acceptance suites (uses dedicated `cdcms_test*` scratch databases—never point `TEST_DATABASE_URL` at `cdcms_dev`):
+PostgreSQL integration and acceptance tests (point `TEST_DATABASE_URL` at a `*_test` scratch database, never `cdcms_dev`):
 
-    npm run test:td-r09
-    npm run test:admin
-    npm run test:instructor
-    npm run test:p6
+```bash
+npm run test:td-r09
+npm run test:admin
+npm run test:instructor
+npm run test:acceptance
+```

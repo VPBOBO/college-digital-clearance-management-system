@@ -1,20 +1,24 @@
 # CDCMS Android App
 
-Android client for students and staff to sign in, inspect clearance progress and deficiency remarks, and export clearance slips via **Print / PDF** or **Share Slip**.
+Android client written in Java (Gradle 8.14.3, JDK 17+) for students, office reviewers, instructors, and admins.
 
-## Build Debug APK
+## Build debug APK
 
 Linux / macOS:
 
-    ./gradlew assembleDebug
+```bash
+./gradlew assembleDebug
+```
 
 Windows:
 
-    .\gradlew.bat assembleDebug
+```bat
+.\gradlew.bat assembleDebug
+```
 
-## Server Connection & Demo Accounts
+## Connecting to the local backend
 
-- **USB / Emulator (`adb reverse tcp:3000 tcp:3000`):** Connects automatically to `http://127.0.0.1:3000`.
-- **Wi-Fi (Physical Device):** Start the backend with `ALLOW_LAN=YES`, expand **Server Connection** on the login screen, and enter your host machine's LAN IP (for example, `192.168.1.10`).
+- **USB or emulator:** Run `adb reverse tcp:3000 tcp:3000` (done automatically by `./scripts/dev-up.sh`). The app defaults to `http://127.0.0.1:3000`.
+- **Wi-Fi phone:** Set `ALLOW_LAN=YES` in `backend/.env`, open **Server Connection** on the login screen, and enter your PC's LAN IP (e.g. `192.168.1.10`).
 
-Sign in with password **`test123`** using `juan.delacruz` (Student), `librarian` (Office Reviewer), or `inst-it301` (Course Instructor).
+Sign in with password `test123` using `student1`, `librarian`, `instructor1`, or `admin`.

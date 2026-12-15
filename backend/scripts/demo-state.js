@@ -34,13 +34,13 @@ try {
   await client.query(`UPDATE clearance_requirement_records SET status = 'Pending', updated_at = NOW()`);
   await client.query(`UPDATE instructor_clearance_records SET status = 'Pending', updated_at = NOW()`);
 
-  // 3. Apply scenario presets for juan.delacruz
+  // 3. Apply scenario presets for student1
   const reqRes = await client.query(`
     SELECT cr.id
       FROM clearance_requests cr
       JOIN student_profiles sp ON sp.id = cr.student_profile_id
       JOIN user_accounts ua ON ua.id = sp.user_id
-     WHERE ua.username = 'juan.delacruz'
+     WHERE ua.username = 'student1'
      ORDER BY cr.id DESC
      LIMIT 1
   `);
@@ -74,7 +74,7 @@ try {
         `INSERT INTO processing_history_events
            (requirement_record_id, actor_user_id, previous_status, new_status, remark)
          VALUES ($1, $2, 'Pending', 'Rejected', $3)`,
-        [libItem.id, fallbackActor, 'Unreturned library book: Clean Code (demo deficiency).']
+        [libItem.id, fallbackActor, 'Unreturned library book.']
       );
 
       for (const item of officeItems.filter((r) => r.id !== libItem.id).slice(0, 2)) {
@@ -136,14 +136,14 @@ try {
           JOIN clearance_requests cr ON cr.id = crr.clearance_request_id
           JOIN student_profiles sp ON sp.id = cr.student_profile_id
           JOIN user_accounts ua ON ua.id = sp.user_id
-         WHERE ua.username = 'juan.delacruz'
+         WHERE ua.username = 'student1'
         UNION ALL
         SELECT icr.status
           FROM instructor_clearance_records icr
           JOIN clearance_requests cr ON cr.id = icr.clearance_request_id
           JOIN student_profiles sp ON sp.id = cr.student_profile_id
           JOIN user_accounts ua ON ua.id = sp.user_id
-         WHERE ua.username = 'juan.delacruz'
+         WHERE ua.username = 'student1'
       ) s
      GROUP BY status
   `);
@@ -151,7 +151,7 @@ try {
   await client.query('COMMIT');
   const counts = Object.fromEntries(summary.rows.map((r) => [r.status, r.count]));
   console.log(
-    `[${dbName}] Demo state "${mode}" ready for juan.delacruz -> ` +
+    `[${dbName}] Demo state "${mode}" ready for student1 -> ` +
     `Approved: ${counts.Approved || 0}, Rejected: ${counts.Rejected || 0}, Pending: ${counts.Pending || 0}`
   );
 } catch (err) {

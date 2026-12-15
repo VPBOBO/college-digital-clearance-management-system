@@ -84,7 +84,7 @@ export default function AdminInstructorAssignmentsCard({ data, onChanged, onErro
     <section className="admin-card">
       <div className="admin-card-head">
         <div>
-          <h3>Instructor-to-Student Assignments (P4 Demo Boundary)</h3>
+          <h3>Instructor-to-Student Assignments</h3>
           <p className="muted small-text">
             Configures which students each instructor clears for an academic period before generating clearance requests.
           </p>

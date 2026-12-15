@@ -11,11 +11,11 @@ test('parseCsvMatrix handles UTF-8 BOM, quoted commas, escaped quotes, and CRLF'
 });
 
 test('parseStudentRosterCsv maps flexible header aliases and optional fields', () => {
-  const csv = 'User Name,Student ID,Name,Program,Year,Contact,Classification\nstu.maria,2026-101,Maria Santos,BSIT,3rd Year,0917-555-0101,REG';
+  const csv = 'User Name,Student ID,Name,Program,Year,Contact,Classification\nstudent10,2026-101,Student 10,BSIT,3rd Year,0917-555-0101,REG';
   const rows = parseStudentRosterCsv(csv);
   assert.equal(rows.length, 1);
   assert.deepEqual(rows[0], {
-    rowNumber: 2, username: 'stu.maria', studentNumber: '2026-101', fullName: 'Maria Santos',
+    rowNumber: 2, username: 'student10', studentNumber: '2026-101', fullName: 'Student 10',
     programCode: 'BSIT', password: '', classificationCode: 'REG', yearLevel: '3rd Year', contactNumber: '0917-555-0101'
   });
 });

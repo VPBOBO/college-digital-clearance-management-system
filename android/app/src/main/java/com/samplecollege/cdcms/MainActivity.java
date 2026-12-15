@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
         LinearLayout card = UiKit.card(this);
 
         card.addView(UiKit.text(this, "Username", 12, true, UiKit.TEXT_DARK));
-        usernameInput = UiKit.input(this, "e.g. juan.delacruz, librarian, inst-it301", false);
+        usernameInput = UiKit.input(this, "e.g. student1, librarian, instructor1", false);
         usernameInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
         usernameInput.setText(lastUsername);
         card.addView(usernameInput, UiKit.spaced(this, 0, 6, 0, 14));

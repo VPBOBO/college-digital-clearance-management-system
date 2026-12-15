@@ -1,56 +1,79 @@
 # College Digital Clearance Management System (CDCMS)
 
-CDCMS replaces paper-based college clearance forms with a centralized digital workflow across web and mobile. Students track their clearance progress in real time, office reviewers and course instructors sign off or flag deficiencies with remarks, and administrators manage templates, assignments, and audit trails.
+A web and Android clearance system for colleges. Students check their clearance status, office staff and instructors approve or flag missing requirements, and admins set up terms, templates, and student rosters.
 
-Uses fictional **Sample College** demo data out of the box.
+The seeded demo database uses generic placeholder accounts (`Student 1`, `Instructor 1`, `Office Staff 1`, etc.).
 
-## Features
+## What is included
 
-- **Web Portal (Admin, Office Reviewer, Instructor, Student):**
-  - **System Administrators:** Manage user accounts, roles, offices, programs, academic periods, student profiles, requirement definitions, clearance templates, instructor-to-student assignments, clearance generation, and immutable audit logs.
-  - **Office Reviewers:** Filter assigned office items by status, approve and stamp requirements, flag deficiencies (`Pending` -> `Rejected`) with remarks, resolve deficiencies (`Rejected` -> `Approved`) with post-approval locks, and view decision history.
-  - **Instructors:** Review student clearance items assigned to their courses, approve or flag deficiencies under configured remark rules, and inspect append-only decision history.
-  - **Students:** Track office and instructor clearance items, stamp indicators, instructions, reviewer remarks, overall completion progress, and printable clearance slips.
-- **Student Android App:** Sign in with automatic local server detection (`127.0.0.1:3000` over ADB reverse or bare LAN IP normalization over Wi-Fi), view office and instructor items with deficiency remarks, refresh live status, and export via **Print / PDF** or **Share Slip**.
-- **Backend & Database:** Express + PostgreSQL API enforcing role- and ownership-based authorization, assignment-time requirement snapshots, append-only decision/audit history, and unified completion calculation.
+- **Admin portal (web & Android overview):** Manage users, roles, departments, programs, academic periods, offices, clearance templates, instructor assignments, CSV roster imports, bulk cohort assignment, registrar CSV reports, and audit logs.
+- **Office reviewer & instructor queues (web & Android):** Filter by status, program, or requirement, search by student name or ID, approve one item or approve in bulk, flag deficiencies with optional notes, and resolve flagged items later.
+- **Student view (web & Android):** Track office and instructor requirements, read reviewer notes, print or share a clearance slip, and check slip authenticity through the QR verification page.
 
-## Quick Start (Linux / macOS)
+## Running locally
 
-Start the Backend (`:3000`) and Web UI (`:5173`), configure `adb reverse` for attached Android devices, and display your LAN IP for Wi-Fi testing:
+Requirements: Node.js 22–26, PostgreSQL, and JDK 17+ (if building the Android app).
 
-    ./scripts/dev-up.sh
+Start the backend (`:3000`) and web app (`:5173`), and forward port `3000` to any connected Android device over `adb`:
 
-Verify all 4 role APIs, Web UI reachability, and attached Android devices:
+```bash
+./scripts/dev-up.sh
+```
 
-    ./scripts/smoke-test.sh
+Check that all four roles and the web UI respond:
 
-Switch or reset the local `cdcms_dev` demo database at any time without restarting the server:
+```bash
+./scripts/smoke-test.sh
+```
 
-    cd backend && npm run db:reset-demo                   # Reset to fresh (0/18 Pending)
-    cd backend && npm run db:demo-state -- deficiency     # 2 Approved, 1 Rejected, 14 Pending
-    cd backend && npm run db:demo-state -- almost-done    # 17/18 Approved, 1 Pending
+Reset or switch the local `cdcms_dev` demo state without restarting the server:
 
-## Demo Accounts
+```bash
+cd backend && npm run db:reset-demo                 # all Pending
+cd backend && npm run db:demo-state -- deficiency   # 1 Rejected, 2 Approved
+cd backend && npm run db:demo-state -- almost-done  # 1 Pending left
+```
 
-All seeded demo accounts use the password **`test123`**:
+## Demo logins
 
-| Username | Role |
-|---|---|
-| `admin` | System Administrator (Admin Portal) |
-| `librarian` | Office Signatory / Reviewer (Library) |
-| `inst-it301` | Course Instructor Signatory (IT 301) |
-| `juan.delacruz` | Student (`2024-00123`, Web & Android) |
+Default local password is `test123` (set in `backend/.env`):
 
-The backend binds to localhost by default (`ALLOW_LAN=NO`). Enable `ALLOW_LAN=YES` only when testing a physical mobile device on a trusted local network.
+| Username | Display Name | Role |
+|---|---|---|
+| `admin` | Admin 1 | System Administrator |
+| `librarian` | Office Staff 1 (Librarian) | Office Reviewer |
+| `instructor1` | Instructor 1 | Course Instructor (IT 301, CS 203) |
+| `student1` | Student 1 | Student (`2024-0001`, BSIT) |
+| `student2` | Student 2 | Student (`2024-0002`, BSCS) |
+| `student3` | Student 3 | Student (`2024-0003`, BSIT) |
 
-## Project Structure
+By default the backend binds to `127.0.0.1` (`ALLOW_LAN=NO`). Set `ALLOW_LAN=YES` in `backend/.env` only when testing a phone on your local Wi-Fi.
 
-    android/    Student Android app (Kotlin / Gradle)
-    backend/    Express API, PostgreSQL migrations/seeds, demo state seeder, and tests
-    scripts/    Local stack launcher (dev-up.sh) and 4-role health check (smoke-test.sh)
-    web/        Web portal (Admin, Office Reviewer, Instructor, Student)
+## Folders
 
-## Environment & Testing
+```text
+android/   Android app (Java, Gradle 8.14.3)
+backend/   Node.js + Express API, PostgreSQL migrations, seeds, and tests
+scripts/   dev-up.sh and smoke-test.sh
+web/       React + Vite web portal
+```
 
-- **Supported Runtime:** Node.js `>=22 <27`, PostgreSQL 18, Gradle 8.9, JDK 17+
-- **Automated Checks:** 125/125 backend unit, integration, and acceptance tests, Vite production web build, and Android debug APK build (`./gradlew assembleDebug`), verified via GitHub Actions CI.
+## Tests & builds
+
+Backend tests run against scratch `cdcms_test*` databases:
+
+```bash
+cd backend
+npm test
+npm run test:td-r09
+npm run test:admin
+npm run test:instructor
+npm run test:acceptance
+```
+
+Web and Android builds:
+
+```bash
+cd web && npm run build
+cd android && ./gradlew assembleDebug
+```

@@ -30,9 +30,9 @@ def req(op, method, url, body=None):
         return 0, str(e)
 
 checks = [
-    ("Student",    "juan.delacruz", "/api/student/clearance-requests"),
+    ("Student",    "student1", "/api/student/clearance-requests"),
     ("Office",     "librarian",     "/api/staff/review-items?status=All"),
-    ("Instructor", "inst-it301",    "/api/instructor/review-items?status=All"),
+    ("Instructor", "instructor1",    "/api/instructor/review-items?status=All"),
     ("Admin",      "admin",         "/api/admin/users"),
 ]
 

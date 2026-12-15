@@ -17,8 +17,8 @@ export default function AdminStudentImportCard({ data, onChanged, onError }) {
     const c1 = data.studentClassifications.find((c) => c.is_active)?.code || '';
     const sample = [
       'username,student_number,full_name,program_code,classification_code,year_level,contact_number',
-      `stu.sample1,2026-5001,"Dela Cruz, Maria",${p1},${c1},4th Year,0917-555-0101`,
-      `stu.sample2,2026-5002,Juan Santos,${p2},${c1},3rd Year,0917-555-0102`
+      `student10,2026-0010,Student 10,${p1},${c1},4th Year,0900-000-0010`,
+      `student11,2026-0011,Student 11,${p2},${c1},3rd Year,0900-000-0011`
     ].join('\n');
     setCsvText(sample);
     setPreview(null);
