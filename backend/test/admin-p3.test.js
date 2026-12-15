@@ -525,3 +525,57 @@ test('P3-04: Bulk clearance assignment assigns by student list and cohort filter
   assert.equal(assignedProfileIds.has(s2.studentProfileId), true);
   assert.equal(assignedProfileIds.has(s3.studentProfileId), false);
 });
+
+test('P3-05: Admin registrar CSV report endpoint streams filtered clearance progress and enforces admin role', async () => {
+  const unauth = await fetch(`${baseUrl}/api/admin/clearance-requests/export.csv`);
+  assert.equal(unauth.status, 401);
+
+  const adminLogin = await login('admin');
+  const adminCookie = adminLogin.cookie;
+
+  const period = await jsonReq('/api/admin/academic-periods', {
+    method: 'POST', cookie: adminCookie, body: { code: 'RPT-2026', label: 'Report Period 2026' }
+  });
+  const prog = await jsonReq('/api/admin/programs', {
+    method: 'POST', cookie: adminCookie, body: { code: 'BSCS-RPT', name: 'BS Computer Science' }
+  });
+  const office = await jsonReq('/api/admin/offices', {
+    method: 'POST', cookie: adminCookie, body: { code: 'FIN-RPT', name: 'Finance Report' }
+  });
+  const reqDef = await jsonReq('/api/admin/requirement-definitions', {
+    method: 'POST', cookie: adminCookie, body: { code: 'FIN-OK', name: 'Finance Clearance', officeId: office.body.office.id }
+  });
+  const tpl = await jsonReq('/api/admin/clearance-templates', {
+    method: 'POST', cookie: adminCookie, body: { code: 'TPL-RPT', name: 'Report Template', academicPeriodId: period.body.academicPeriod.id }
+  });
+  await jsonReq('/api/admin/template-requirements', {
+    method: 'POST', cookie: adminCookie,
+    body: { templateId: tpl.body.clearanceTemplate.id, requirementDefinitionId: reqDef.body.requirementDefinition.id, isMandatory: true }
+  });
+
+  const imp = await jsonReq('/api/admin/students/import-csv', {
+    method: 'POST', cookie: adminCookie,
+    body: {
+      csvText: 'username,student_number,full_name,program_code\nrpt.stu1,2026-7701,Report Student One,BSCS-RPT',
+      defaultPassword: 'ReportPass123!',
+      templateId: tpl.body.clearanceTemplate.id,
+      dryRun: false
+    }
+  });
+  assert.equal(imp.status, 201);
+
+  const csvRes = await fetch(`${baseUrl}/api/admin/clearance-requests/export.csv?programCode=BSCS-RPT&status=in_progress`, {
+    headers: { cookie: adminCookie }
+  });
+  assert.equal(csvRes.status, 200);
+  assert.ok(csvRes.headers.get('content-type').includes('text/csv'));
+  const csvBody = await csvRes.text();
+  assert.ok(csvBody.includes('2026-7701,Report Student One,BSCS-RPT'));
+  assert.ok(csvBody.includes(',In Progress,0,1,0,1,'));
+
+  const clearedRes = await fetch(`${baseUrl}/api/admin/clearance-requests/export.csv?programCode=BSCS-RPT&status=cleared`, {
+    headers: { cookie: adminCookie }
+  });
+  const clearedBody = await clearedRes.text();
+  assert.equal(clearedBody.includes('2026-7701'), false);
+});

@@ -5,6 +5,7 @@ import AdminCatalogsTab from './AdminCatalogsTab.jsx';
 import AdminTemplatesTab from './AdminTemplatesTab.jsx';
 import AdminInstructorAssignmentsCard from './AdminInstructorAssignmentsCard.jsx';
 import AdminBulkAssignCard from './AdminBulkAssignCard.jsx';
+import AdminClearanceOverviewCard from './AdminClearanceOverviewCard.jsx';
 
 export default function AdminDashboard({ user, Header }) {
   const [tab, setTab] = useState('users');
@@ -184,28 +185,7 @@ export default function AdminDashboard({ user, Header }) {
               </form>
             </section>
 
-            <section className="admin-card">
-              <div className="admin-card-head">
-                <h3>Clearance Requests Overview</h3>
-                <span className="pill-count">{data.clearanceRequests.length}</span>
-              </div>
-              <div className="table-scroll">
-                <table className="admin-table">
-                  <thead><tr><th>Request</th><th>Student</th><th>Program (Snapshot)</th><th>Template &amp; Period (Snapshot)</th><th>Progress</th></tr></thead>
-                  <tbody>
-                    {data.clearanceRequests.map((cr) => (
-                      <tr key={cr.id}>
-                        <td><code>#{cr.id}</code></td>
-                        <td>{cr.student_name} <code>({cr.student_number})</code></td>
-                        <td>{cr.student_program_code_snapshot} — {cr.student_program_name_snapshot}</td>
-                        <td>{cr.template_code_snapshot} · {cr.academic_period_label_snapshot}</td>
-                        <td>{cr.approved_count} approved / {cr.pending_count} pending / {cr.rejected_count} action required ({cr.requirement_count} total)</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <AdminClearanceOverviewCard data={data} />
           </div>
         )}
 

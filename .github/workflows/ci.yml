@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   backend-tests:
-    name: Backend Tests (125)
+    name: Backend Tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -73,19 +73,19 @@ jobs:
             await client.end();
           "
 
-      - name: Run unit, TD-R09, and core integration tests (116)
+      - name: Run unit, TD-R09, and core integration tests
         working-directory: backend
         run: npm run test:td-r09
 
-      - name: Run P3 admin integration tests (2)
+      - name: Run P3 admin integration tests
         working-directory: backend
         run: npm run test:admin
 
-      - name: Run P4 instructor integration tests (4)
+      - name: Run P4 instructor integration tests
         working-directory: backend
         run: npm run test:instructor
 
-      - name: Run P6 end-to-end acceptance tests (3)
+      - name: Run P6 end-to-end acceptance tests
         working-directory: backend
         run: npm run test:acceptance
 

@@ -9,6 +9,7 @@ import {
   createUser,
   deactivateUser,
   departmentsService,
+  exportClearanceRequestsCsv,
   listAuditEvents,
   listClearanceRequests,
   listRoles,
@@ -123,9 +124,26 @@ export function createAdminRouter(pool) {
   }));
 
   // Clearance Assignment & Requests
-  router.get('/clearance-requests', asyncRoute(async (_req, res) => {
-    const clearanceRequests = await listClearanceRequests(pool);
+  router.get('/clearance-requests', asyncRoute(async (req, res) => {
+    const clearanceRequests = await listClearanceRequests(pool, {
+      academicPeriodId: req.query.academicPeriodId,
+      programCode: req.query.programCode,
+      status: req.query.status,
+      search: req.query.search
+    });
     res.json({ clearanceRequests });
+  }));
+
+  router.get('/clearance-requests/export.csv', asyncRoute(async (req, res) => {
+    const csv = await exportClearanceRequestsCsv(pool, {
+      academicPeriodId: req.query.academicPeriodId,
+      programCode: req.query.programCode,
+      status: req.query.status,
+      search: req.query.search
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="cdcms-clearance-report.csv"');
+    res.status(200).send(csv);
   }));
 
   router.post('/students/import-csv', asyncRoute(async (req, res) => {
