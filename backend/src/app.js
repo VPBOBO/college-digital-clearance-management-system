@@ -176,6 +176,93 @@ export function createApp(pool) {
     res.json({ items: result.rows, filter: status });
   }));
 
+  app.post('/api/staff/review-items/bulk-approve', requireAuthentication, requireRole(pool, 'Administrative Office Personnel'), asyncRoute(async (req, res) => {
+    const rawIds = req.body?.recordIds;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new AppError(400, 'RECORD_IDS_REQUIRED', 'At least one record ID is required.');
+    }
+    if (rawIds.length > 200) {
+      throw new AppError(400, 'BULK_LIMIT_EXCEEDED', 'You can bulk-approve up to 200 items at once.');
+    }
+    const uniqueIds = [];
+    const seen = new Set();
+    for (const raw of rawIds) {
+      const id = asSafeInteger(raw);
+      if (!id) throw new AppError(400, 'INVALID_RECORD_ID', 'All record identifiers must be positive integers.');
+      if (!seen.has(id)) {
+        seen.add(id);
+        uniqueIds.push(id);
+      }
+    }
+    uniqueIds.sort((a, b) => a - b);
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const rowsRes = await client.query(
+        `SELECT crr.id, crr.status, crr.office_id,
+                crr.remark_required_on_reject_snapshot AS remark_required_on_reject,
+                EXISTS (
+                  SELECT 1 FROM office_staff_assignments osa
+                    JOIN offices o ON o.id = osa.office_id AND o.is_active = TRUE
+                   WHERE osa.user_id = $2 AND osa.office_id = crr.office_id AND osa.is_active = TRUE
+                ) AS is_assigned
+           FROM clearance_requirement_records crr
+          WHERE crr.id = ANY($1::bigint[])
+          ORDER BY crr.id
+          FOR UPDATE OF crr`,
+        [uniqueIds, req.user.id]
+      );
+      if (rowsRes.rowCount !== uniqueIds.length) {
+        throw new AppError(404, 'REVIEW_ITEM_NOT_FOUND', 'One or more review items were not found.');
+      }
+
+      const approvedIds = [];
+      const skippedIds = [];
+      for (const record of rowsRes.rows) {
+        if (!record.is_assigned) {
+          throw new AppError(403, 'OFFICE_ASSIGNMENT_REQUIRED', 'You are not assigned to the office responsible for one or more selected items.');
+        }
+        if (record.status === 'Approved') {
+          skippedIds.push(Number(record.id));
+          continue;
+        }
+        const decision = validateDecision({
+          currentStatus: record.status,
+          decision: 'Approved',
+          remarkFlag: record.remark_required_on_reject,
+          remark: null
+        });
+        await client.query(
+          `UPDATE clearance_requirement_records
+              SET status = $2, updated_at = NOW()
+            WHERE id = $1 AND status = $3`,
+          [record.id, decision.decision, record.status]
+        );
+        await client.query(
+          `INSERT INTO processing_history_events
+             (requirement_record_id, actor_user_id, previous_status, new_status, remark)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [record.id, req.user.id, record.status, decision.decision, decision.remark]
+        );
+        approvedIds.push(Number(record.id));
+      }
+
+      await client.query('COMMIT');
+      res.json({
+        approvedIds,
+        skippedIds,
+        approvedCount: approvedIds.length,
+        skippedCount: skippedIds.length
+      });
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch { /* preserve original error */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }));
+
   app.post('/api/staff/review-items/:recordId/decision', requireAuthentication, requireRole(pool, 'Administrative Office Personnel'), asyncRoute(async (req, res) => {
     const recordId = asSafeInteger(req.params.recordId);
     if (!recordId) throw new AppError(400, 'INVALID_RECORD_ID', 'Record identifier must be a positive integer.');

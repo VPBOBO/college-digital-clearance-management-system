@@ -390,18 +390,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                         setStatus("", false);
-                        StaffReviewView.render(this, workspaceBody, mode, filter, data, new StaffReviewView.Actions() {
-                            @Override
-                            public void onFilterChanged(String status) {
-                                staffFilter = status;
-                                loadActiveRoleData();
-                            }
-
-                            @Override
-                            public void onSubmitDecision(String recordId, String decision, String remark) {
-                                submitStaffDecision(mode, recordId, decision, remark);
-                            }
-                        });
+                        StaffReviewView.render(this, workspaceBody, mode, filter, data, buildStaffActions(mode));
                     });
                 } else if (ROLE_ADMIN.equals(role)) {
                     JSONObject summary = api.getAdminOverview();
@@ -420,6 +409,26 @@ public class MainActivity extends Activity {
         });
     }
 
+    private StaffReviewView.Actions buildStaffActions(StaffReviewView.Mode mode) {
+        return new StaffReviewView.Actions() {
+            @Override
+            public void onFilterChanged(String status) {
+                staffFilter = status;
+                loadActiveRoleData();
+            }
+
+            @Override
+            public void onSubmitDecision(String recordId, String decision, String remark) {
+                submitStaffDecision(mode, recordId, decision, remark);
+            }
+
+            @Override
+            public void onBulkApprove(List<String> recordIds) {
+                submitBulkApprove(mode, recordIds);
+            }
+        };
+    }
+
     private void submitStaffDecision(StaffReviewView.Mode mode, String recordId, String decision, String remark) {
         final int gen = ++sessionGeneration;
         setStatus("Submitting " + decision.toLowerCase(Locale.US) + " decision…", false);
@@ -430,23 +439,37 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                     setStatus("Decision saved: " + decision + ".", false);
-                    StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, new StaffReviewView.Actions() {
-                        @Override
-                        public void onFilterChanged(String status) {
-                            staffFilter = status;
-                            loadActiveRoleData();
-                        }
-
-                        @Override
-                        public void onSubmitDecision(String id, String dec, String rem) {
-                            submitStaffDecision(mode, id, dec, rem);
-                        }
-                    });
+                    StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, buildStaffActions(mode));
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed() || gen != sessionGeneration) return;
                     setStatus("Decision failed: " + ApiClient.safeMessage(e), true);
+                });
+            }
+        });
+    }
+
+    private void submitBulkApprove(StaffReviewView.Mode mode, List<String> recordIds) {
+        if (recordIds == null || recordIds.isEmpty()) return;
+        final int gen = ++sessionGeneration;
+        setStatus("Approving " + recordIds.size() + " selected item(s)…", false);
+        executor.execute(() -> {
+            try {
+                JSONObject res = api.bulkApprove(mode.endpointBase, recordIds);
+                int approved = res.optInt("approvedCount", 0);
+                int skipped = res.optInt("skippedCount", 0);
+                JSONObject refreshed = api.getReviewItems(mode.endpointBase, staffFilter);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
+                    String note = skipped > 0 ? " (" + skipped + " already approved)" : "";
+                    setStatus("Bulk approved " + approved + " requirement" + (approved == 1 ? "" : "s") + note + ".", false);
+                    StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, buildStaffActions(mode));
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration) return;
+                    setStatus("Bulk approval failed: " + ApiClient.safeMessage(e), true);
                 });
             }
         });

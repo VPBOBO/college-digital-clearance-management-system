@@ -157,7 +157,7 @@ function Header({ user, onLogout, roleBadge = 'Portal' }) {
   </header>;
 }
 
-function ReviewItem({ item, onDecision, busy }) {
+function ReviewItem({ item, onDecision, busy, selectable, selected, onToggleSelect }) {
   const [remark, setRemark] = useState('');
   const [showReject, setShowReject] = useState(false);
   const needsStamp = (item.requirement_instructions || '').toLowerCase().includes('stamp');
@@ -166,9 +166,19 @@ function ReviewItem({ item, onDecision, busy }) {
   const signMode = needsStamp ? 'Signature & Stamp' : 'Signature';
   const badgeLabel = isApproved && needsStamp ? 'Cleared & Stamped' : isActionRequired ? 'Action Required' : item.status;
   const decidedDate = item.decided_at ? String(item.decided_at).slice(0, 10) : '';
-  return <article className="item-card">
+  return <article className={`item-card${selected ? ' selected' : ''}`}>
     <div className="item-top">
-      <div><span className="code">{item.requirement_code}</span><h3>{item.requirement_name}</h3></div>
+      <div className="item-head-left">
+        {selectable && <input
+          type="checkbox"
+          className="bulk-check"
+          checked={selected}
+          disabled={busy}
+          onChange={() => onToggleSelect(item.record_id)}
+          aria-label={`Select ${item.student_name} - ${item.requirement_name}`}
+        />}
+        <div><span className="code">{item.requirement_code}</span><h3>{item.requirement_name}</h3></div>
+      </div>
       <span className={`status ${item.status.toLowerCase()}`}>{badgeLabel}</span>
     </div>
     {item.requirement_instructions && <p className="instructions-note"><b>Instructions:</b> {item.requirement_instructions}</p>}
@@ -215,17 +225,54 @@ function ReviewItem({ item, onDecision, busy }) {
 function StaffDashboard({ user }) {
   const [filter, setFilter] = useState('Pending');
   const [items, setItems] = useState([]);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
   async function load() {
     setBusy(true); setError('');
-    try { const result = await api(`/api/staff/review-items?status=${filter}`); setItems(result.items); }
+    try {
+      const result = await api(`/api/staff/review-items?status=${filter}`);
+      setItems(result.items);
+      setSelectedIds(new Set());
+    }
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
   useEffect(()=>{load();},[filter]);
+
+  const selectableItems = useMemo(() => items.filter(x => x.status === 'Pending' || x.status === 'Rejected'), [items]);
+  const allSelected = selectableItems.length > 0 && selectableItems.every(x => selectedIds.has(x.record_id));
+
+  function toggleSelect(recordId) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(recordId)) next.delete(recordId);
+      else next.add(recordId);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (allSelected) setSelectedIds(new Set());
+    else setSelectedIds(new Set(selectableItems.map(x => x.record_id)));
+  }
+
+  async function bulkApprove() {
+    if (selectedIds.size === 0) return;
+    setBusy(true); setMessage(''); setError('');
+    try {
+      const res = await api('/api/staff/review-items/bulk-approve', {
+        method: 'POST',
+        body: JSON.stringify({ recordIds: [...selectedIds] })
+      });
+      const skippedNote = res.skippedCount > 0 ? ` (${res.skippedCount} already approved)` : '';
+      setMessage(`Bulk approved ${res.approvedCount} ${res.approvedCount === 1 ? 'requirement' : 'requirements'}${skippedNote}.`);
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
 
   async function decide(recordId, decision, remark, fromStatus) {
     setBusy(true); setMessage(''); setError('');
@@ -248,13 +295,25 @@ function StaffDashboard({ user }) {
   return <>
     <Header user={user} roleBadge="Staff Portal" onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}} />
     <main className="page-wrap">
-      <div className="page-heading"><div><p className="eyebrow">OFFICE REVIEW WORKSPACE</p><h1>Review requirements</h1><p className="muted">Approve cleared students, or flag a deficiency so they know what to settle before you approve them.</p></div><div className="counter"><strong>{pendingCount}</strong><span>{filter==='Pending'?'Pending in this view':'Pending shown'}</span></div></div>
+      <div className="page-heading"><div><p className="eyebrow">OFFICE REVIEW WORKSPACE</p><h1>Review requirements</h1><p className="muted">Approve cleared students individually or in bulk, or flag a deficiency so they know what to settle.</p></div><div className="counter"><strong>{pendingCount}</strong><span>{filter==='Pending'?'Pending in this view':'Pending shown'}</span></div></div>
       <div className="toolbar"><label className="filter-label">Show<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="Pending">Pending Review</option><option value="Rejected">Action Required (Deficiencies)</option><option value="Approved">Approved / Cleared</option><option value="All">All Requirements</option></select></label><button className="secondary" onClick={load} disabled={busy}>Refresh</button></div>
+      {selectableItems.length > 0 && <div className="bulk-bar">
+        <label className="check-inline">
+          <input type="checkbox" checked={allSelected} disabled={busy} onChange={toggleSelectAll} />
+          Select all approvable ({selectableItems.length})
+        </label>
+        <div className="bulk-bar-actions">
+          {selectedIds.size > 0 && <button type="button" className="secondary compact" disabled={busy} onClick={() => setSelectedIds(new Set())}>Clear</button>}
+          <button type="button" className="approve compact" disabled={busy || selectedIds.size === 0} onClick={bulkApprove}>
+            Approve Selected ({selectedIds.size})
+          </button>
+        </div>
+      </div>}
       {message && <div className="notice success">{message}</div>}
       {error && <div className="notice error">{error}</div>}
       {busy && <p className="muted">Loading…</p>}
       {!busy && items.length===0 && <div className="empty"><div className="empty-icon">✓</div><h2>No {filterLabel} items</h2><p className="muted">There are no items matching this filter for your office assignment.</p></div>}
-      <section className="item-list">{items.map(item=><ReviewItem key={item.record_id} item={item} onDecision={decide} busy={busy} />)}</section>
+      <section className="item-list">{items.map(item=><ReviewItem key={item.record_id} item={item} onDecision={decide} busy={busy} selectable={item.status==='Pending'||item.status==='Rejected'} selected={selectedIds.has(item.record_id)} onToggleSelect={toggleSelect} />)}</section>
     </main>
   </>;
 }

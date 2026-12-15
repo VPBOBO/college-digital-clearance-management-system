@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import QuickRemarkChips from './QuickRemarkChips.jsx';
 import { api } from './api.js';
 
-function InstructorReviewItem({ item, onDecision, busy }) {
+function InstructorReviewItem({ item, onDecision, busy, selectable, selected, onToggleSelect }) {
   const [remark, setRemark] = useState('');
   const [showReject, setShowReject] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -37,11 +37,23 @@ function InstructorReviewItem({ item, onDecision, busy }) {
   const decidedDate = item.decided_at ? String(item.decided_at).slice(0, 10) : '';
 
   return (
-    <article className="item-card">
+    <article className={`item-card${selected ? ' selected' : ''}`}>
       <div className="item-top">
-        <div>
-          <span className="code">{item.requirement_code}</span>
-          <h3>{item.requirement_name}</h3>
+        <div className="item-head-left">
+          {selectable && (
+            <input
+              type="checkbox"
+              className="bulk-check"
+              checked={selected}
+              disabled={busy}
+              onChange={() => onToggleSelect(item.record_id)}
+              aria-label={`Select ${item.student_name} - ${item.requirement_name}`}
+            />
+          )}
+          <div>
+            <span className="code">{item.requirement_code}</span>
+            <h3>{item.requirement_name}</h3>
+          </div>
         </div>
         <span className={`status ${item.status.toLowerCase()}`}>{badgeLabel}</span>
       </div>
@@ -181,6 +193,7 @@ function InstructorReviewItem({ item, onDecision, busy }) {
 export default function InstructorDashboard({ user, Header }) {
   const [filter, setFilter] = useState('Pending');
   const [items, setItems] = useState([]);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [counts, setCounts] = useState({ pending: 0, approved: 0, rejected: 0, total: 0 });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -193,6 +206,7 @@ export default function InstructorDashboard({ user, Header }) {
       const result = await api(`/api/instructor/review-items?status=${encodeURIComponent(filter)}`);
       setItems(result.items ?? []);
       setCounts(result.counts ?? { pending: 0, approved: 0, rejected: 0, total: 0 });
+      setSelectedIds(new Set());
     } catch (e) {
       setError(e.message);
     } finally {
@@ -201,6 +215,46 @@ export default function InstructorDashboard({ user, Header }) {
   }
 
   useEffect(() => { load(); }, [filter]);
+
+  const selectableItems = useMemo(
+    () => items.filter((x) => (x.status === 'Pending' || x.status === 'Rejected') && x.assignment_is_active !== false),
+    [items]
+  );
+  const allSelected = selectableItems.length > 0 && selectableItems.every((x) => selectedIds.has(x.record_id));
+
+  function toggleSelect(recordId) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(recordId)) next.delete(recordId);
+      else next.add(recordId);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (allSelected) setSelectedIds(new Set());
+    else setSelectedIds(new Set(selectableItems.map((x) => x.record_id)));
+  }
+
+  async function bulkApprove() {
+    if (selectedIds.size === 0) return;
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      const res = await api('/api/instructor/review-items/bulk-approve', {
+        method: 'POST',
+        body: JSON.stringify({ recordIds: [...selectedIds] })
+      });
+      const skippedNote = res.skippedCount > 0 ? ` (${res.skippedCount} already approved)` : '';
+      setMessage(`Bulk approved ${res.approvedCount} instructor ${res.approvedCount === 1 ? 'requirement' : 'requirements'}${skippedNote}.`);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function decide(recordId, decision, remark, fromStatus) {
     setBusy(true);
@@ -239,7 +293,7 @@ export default function InstructorDashboard({ user, Header }) {
             <p className="eyebrow">INSTRUCTOR REVIEW WORKSPACE</p>
             <h1>Assigned student requirements</h1>
             <p className="muted">
-              Approve cleared students, or flag a deficiency so they know what to submit before you approve them. Cleared: {counts.approved} of {counts.total}.
+              Approve cleared students individually or in bulk, or flag a deficiency. Cleared: {counts.approved} of {counts.total}.
             </p>
           </div>
           <div className="counter">
@@ -261,6 +315,25 @@ export default function InstructorDashboard({ user, Header }) {
           <button className="secondary" onClick={load} disabled={busy}>Refresh</button>
         </div>
 
+        {selectableItems.length > 0 && (
+          <div className="bulk-bar">
+            <label className="check-inline">
+              <input type="checkbox" checked={allSelected} disabled={busy} onChange={toggleSelectAll} />
+              Select all approvable ({selectableItems.length})
+            </label>
+            <div className="bulk-bar-actions">
+              {selectedIds.size > 0 && (
+                <button type="button" className="secondary compact" disabled={busy} onClick={() => setSelectedIds(new Set())}>
+                  Clear
+                </button>
+              )}
+              <button type="button" className="approve compact" disabled={busy || selectedIds.size === 0} onClick={bulkApprove}>
+                Approve Selected ({selectedIds.size})
+              </button>
+            </div>
+          </div>
+        )}
+
         {message && <div className="notice success">{message}</div>}
         {error && <div className="notice error">{error}</div>}
         {busy && <p className="muted">Loading…</p>}
@@ -274,7 +347,15 @@ export default function InstructorDashboard({ user, Header }) {
 
         <section className="item-list">
           {items.map((item) => (
-            <InstructorReviewItem key={item.record_id} item={item} onDecision={decide} busy={busy} />
+            <InstructorReviewItem
+              key={item.record_id}
+              item={item}
+              onDecision={decide}
+              busy={busy}
+              selectable={(item.status === 'Pending' || item.status === 'Rejected') && item.assignment_is_active !== false}
+              selected={selectedIds.has(item.record_id)}
+              onToggleSelect={toggleSelect}
+            />
           ))}
         </section>
       </main>

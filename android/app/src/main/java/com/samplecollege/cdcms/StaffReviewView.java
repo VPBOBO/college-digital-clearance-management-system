@@ -7,6 +7,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -16,7 +17,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 /**
@@ -46,6 +49,7 @@ public final class StaffReviewView {
     public interface Actions {
         void onFilterChanged(String status);
         void onSubmitDecision(String recordId, String decision, String remark);
+        void onBulkApprove(List<String> recordIds);
     }
 
     private static final String[] FILTERS = { "Pending", "Rejected", "Approved", "All" };
@@ -134,22 +138,63 @@ public final class StaffReviewView {
         TextView countView = UiKit.text(ctx, "", 12, true, UiKit.TEXT_MUTED);
         container.addView(countView, UiKit.spaced(ctx, 2, 0, 0, 10));
 
+        // Bulk approval toolbar (shown when approvable items are visible)
+        LinearLayout bulkBar = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
+        bulkBar.setOrientation(LinearLayout.HORIZONTAL);
+        bulkBar.setGravity(Gravity.CENTER_VERTICAL);
+        bulkBar.setVisibility(View.GONE);
+        CheckBox selectAllBox = new CheckBox(ctx);
+        selectAllBox.setText("Select all");
+        selectAllBox.setTextColor(UiKit.TEXT_DARK);
+        selectAllBox.setTextSize(13f);
+        Button bulkApproveBtn = UiKit.chip(ctx, "Approve (0)", true);
+        bulkApproveBtn.setEnabled(false);
+        bulkBar.addView(selectAllBox, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
+        bulkBar.addView(bulkApproveBtn);
+        container.addView(bulkBar, UiKit.spaced(ctx, 0, 0, 0, 10));
+
         LinearLayout listHolder = new LinearLayout(ctx);
         listHolder.setOrientation(LinearLayout.VERTICAL);
         container.addView(listHolder, UiKit.spaced(ctx, 0, 0, 0, 0));
 
-        Runnable renderFiltered = () -> {
+        final Set<String> selectedIds = new LinkedHashSet<>();
+        final List<String> visibleApprovableIds = new ArrayList<>();
+        final boolean[] syncingSelectAll = { false };
+
+        Runnable syncBulkBar = () -> {
+            int selCount = 0;
+            for (String id : visibleApprovableIds) {
+                if (selectedIds.contains(id)) selCount++;
+            }
+            bulkBar.setVisibility(visibleApprovableIds.isEmpty() ? View.GONE : View.VISIBLE);
+            selectAllBox.setText("Select all (" + visibleApprovableIds.size() + ")");
+            bulkApproveBtn.setText("Approve (" + selCount + ")");
+            bulkApproveBtn.setEnabled(selCount > 0);
+            bulkApproveBtn.setAlpha(selCount > 0 ? 1f : 0.45f);
+            syncingSelectAll[0] = true;
+            selectAllBox.setChecked(!visibleApprovableIds.isEmpty() && selCount == visibleApprovableIds.size());
+            syncingSelectAll[0] = false;
+        };
+
+        Runnable[] renderRef = new Runnable[1];
+        renderRef[0] = () -> {
             String q = searchInput.getText().toString().trim().toLowerCase(Locale.US);
             listHolder.removeAllViews();
+            visibleApprovableIds.clear();
             int shown = 0;
             for (JSONObject item : allItems) {
                 if (!matchesQuery(item, q)) continue;
+                String recId = UiKit.optText(item, "record_id");
+                if (isApprovable(item) && !recId.isEmpty()) {
+                    visibleApprovableIds.add(recId);
+                }
                 listHolder.addView(
-                    buildItemCard(ctx, mode, item, showCardOwner, showCardPeriod, actions),
+                    buildItemCard(ctx, mode, item, showCardOwner, showCardPeriod, selectedIds, syncBulkBar, actions),
                     UiKit.spaced(ctx, 0, 0, 0, 12)
                 );
                 shown++;
             }
+            syncBulkBar.run();
             countView.setText(shown + " item" + (shown == 1 ? "" : "s") + " (" + filterLabel(activeFilter) + ")");
             if (shown == 0) {
                 LinearLayout empty = UiKit.card(ctx);
@@ -162,11 +207,33 @@ public final class StaffReviewView {
             }
         };
 
-        renderFiltered.run();
+        selectAllBox.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (syncingSelectAll[0]) return;
+            if (isChecked) selectedIds.addAll(visibleApprovableIds);
+            else selectedIds.removeAll(visibleApprovableIds);
+            renderRef[0].run();
+        });
+        bulkApproveBtn.setOnClickListener(v -> {
+            List<String> targetIds = new ArrayList<>();
+            for (String id : visibleApprovableIds) {
+                if (selectedIds.contains(id)) targetIds.add(id);
+            }
+            if (targetIds.isEmpty()) return;
+            new AlertDialog.Builder(ctx)
+                .setTitle("Approve " + targetIds.size() + " selected item" + (targetIds.size() == 1 ? "" : "s") + "?")
+                .setMessage("Mark all " + targetIds.size() + " selected requirements as Approved? Approved items are final.")
+                .setPositiveButton("Approve Selected", (dialog, which) -> {
+                    bulkApproveBtn.setEnabled(false);
+                    actions.onBulkApprove(targetIds);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        });
+        renderRef[0].run();
         searchInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable s) { renderFiltered.run(); }
+            @Override public void afterTextChanged(Editable s) { renderRef[0].run(); }
         });
     }
 
@@ -182,12 +249,20 @@ public final class StaffReviewView {
         return haystack.contains(query);
     }
 
+    private static boolean isApprovable(JSONObject item) {
+        String status = UiKit.optText(item, "status");
+        if (!"Pending".equals(status) && !"Rejected".equals(status)) return false;
+        return item.optBoolean("assignment_is_active", true);
+    }
+
     private static LinearLayout buildItemCard(
         Context ctx,
         Mode mode,
         JSONObject item,
         boolean showOwner,
         boolean showPeriod,
+        Set<String> selectedIds,
+        Runnable onSelectionChanged,
         Actions actions
     ) {
         LinearLayout card = UiKit.card(ctx);
@@ -216,6 +291,17 @@ public final class StaffReviewView {
         LinearLayout top = new LinearLayout(ctx);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
+
+        if (isApprovable(item) && !recordId.isEmpty()) {
+            CheckBox check = new CheckBox(ctx);
+            check.setChecked(selectedIds.contains(recordId));
+            check.setOnCheckedChangeListener((btn, checked) -> {
+                if (checked) selectedIds.add(recordId);
+                else selectedIds.remove(recordId);
+                onSelectionChanged.run();
+            });
+            top.addView(check, UiKit.wrapSpaced(ctx, 0, 0, 4, 0));
+        }
 
         LinearLayout titleCol = new LinearLayout(ctx);
         titleCol.setOrientation(LinearLayout.VERTICAL);

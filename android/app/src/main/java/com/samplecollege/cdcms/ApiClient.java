@@ -1,5 +1,6 @@
 package com.samplecollege.cdcms;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -125,6 +126,17 @@ public final class ApiClient {
             body.put("remark", remark.trim());
         }
         return request("POST", basePath + "/" + recordId + "/decision", body);
+    }
+
+    public JSONObject bulkApprove(String basePath, List<String> recordIds) throws Exception {
+        JSONArray arr = new JSONArray();
+        for (String id : recordIds) {
+            try { arr.put(Long.parseLong(id)); }
+            catch (NumberFormatException ignored) { arr.put(id); }
+        }
+        JSONObject body = new JSONObject();
+        body.put("recordIds", arr);
+        return request("POST", basePath + "/bulk-approve", body);
     }
 
     public JSONObject getAdminOverview() throws Exception {

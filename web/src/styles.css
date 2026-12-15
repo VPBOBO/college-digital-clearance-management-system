@@ -136,3 +136,21 @@ button.compact{padding:7px 12px;font-size:12px;border-radius:8px;white-space:now
 .verification-details b { font-size: 14px; color: #172e49; letter-spacing: 0.03em; }
 .verify-link { font-size: 12px; font-weight: 700; color: #173b65; text-decoration: none; margin-top: 2px; }
 .verify-link:hover { text-decoration: underline; }
+
+/* Bulk Approval Controls */
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #f4f8fc;
+  border: 1px solid #d5e2ef;
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+.bulk-bar-actions { display: flex; gap: 8px; align-items: center; }
+.item-head-left { display: flex; align-items: flex-start; gap: 12px; }
+.bulk-check { width: 18px; height: 18px; margin-top: 4px; accent-color: #173b65; cursor: pointer; flex-shrink: 0; }
+.item-card.selected { border-color: #3479ad; box-shadow: 0 0 0 2px #3479ad22; }

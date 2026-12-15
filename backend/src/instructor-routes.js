@@ -145,6 +145,95 @@ export function createInstructorRouter(pool) {
     res.json({ item: result.rows[0], history: historyRes.rows });
   }));
 
+  router.post('/review-items/bulk-approve', asyncRoute(async (req, res) => {
+    const rawIds = req.body?.recordIds;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      throw new AppError(400, 'RECORD_IDS_REQUIRED', 'At least one record ID is required.');
+    }
+    if (rawIds.length > 200) {
+      throw new AppError(400, 'BULK_LIMIT_EXCEEDED', 'You can bulk-approve up to 200 items at once.');
+    }
+    const uniqueIds = [];
+    const seen = new Set();
+    for (const raw of rawIds) {
+      const id = asSafeInteger(raw);
+      if (!id) throw new AppError(400, 'INVALID_RECORD_ID', 'All record identifiers must be positive integers.');
+      if (!seen.has(id)) {
+        seen.add(id);
+        uniqueIds.push(id);
+      }
+    }
+    uniqueIds.sort((a, b) => a - b);
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const rowsRes = await client.query(
+        `SELECT icr.id,
+                icr.status,
+                icr.instructor_user_id,
+                icr.remark_required_on_reject_snapshot AS remark_required_on_reject,
+                isa.is_active AS assignment_is_active
+           FROM instructor_clearance_records icr
+           JOIN instructor_student_assignments isa ON isa.id = icr.instructor_assignment_id
+          WHERE icr.id = ANY($1::bigint[])
+          ORDER BY icr.id
+          FOR UPDATE OF icr`,
+        [uniqueIds]
+      );
+      if (rowsRes.rowCount !== uniqueIds.length) {
+        throw new AppError(404, 'REVIEW_ITEM_NOT_FOUND', 'One or more review items were not found.');
+      }
+
+      const approvedIds = [];
+      const skippedIds = [];
+      for (const record of rowsRes.rows) {
+        if (Number(record.instructor_user_id) !== Number(req.user.id)) {
+          throw new AppError(403, 'INSTRUCTOR_ASSIGNMENT_REQUIRED', 'You are not the instructor assigned to one or more selected items.');
+        }
+        if (record.assignment_is_active !== true) {
+          throw new AppError(403, 'INSTRUCTOR_ASSIGNMENT_INACTIVE', 'Your instructor assignment for one or more selected items is inactive.');
+        }
+        if (record.status === 'Approved') {
+          skippedIds.push(Number(record.id));
+          continue;
+        }
+        const decision = validateDecision({
+          currentStatus: record.status,
+          decision: 'Approved',
+          remarkFlag: record.remark_required_on_reject,
+          remark: null
+        });
+        await client.query(
+          `UPDATE instructor_clearance_records
+              SET status = $2, updated_at = NOW()
+            WHERE id = $1 AND status = $3`,
+          [record.id, decision.decision, record.status]
+        );
+        await client.query(
+          `INSERT INTO instructor_processing_history_events
+             (instructor_record_id, actor_user_id, previous_status, new_status, remark)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [record.id, req.user.id, record.status, decision.decision, decision.remark]
+        );
+        approvedIds.push(Number(record.id));
+      }
+
+      await client.query('COMMIT');
+      res.json({
+        approvedIds,
+        skippedIds,
+        approvedCount: approvedIds.length,
+        skippedCount: skippedIds.length
+      });
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch { /* preserve original error */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }));
+
   router.post('/review-items/:recordId/decision', asyncRoute(async (req, res) => {
     const recordId = asSafeInteger(req.params.recordId);
     if (!recordId) throw new AppError(400, 'INVALID_RECORD_ID', 'Record identifier must be a positive integer.');

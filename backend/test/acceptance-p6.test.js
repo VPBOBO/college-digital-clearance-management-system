@@ -620,3 +620,182 @@ test('P6-03 (MAC-008 API Contract / TS-09 / TS-17): Student endpoint exposes exa
   assert.equal(instRow.requirementCode, 'IT-202');
   assert.equal(instRow.instructions, 'Return lab kit to Room 204.');
 });
+
+test('P6.4 Public QR verification endpoint confirms authentic slips, redacts contact, and rejects tampered codes', async () => {
+  const adminCookie = (await login('p6-admin', ADMIN_PASS)).cookie;
+
+  const period = await apiReq(adminCookie, '/api/admin/academic-periods', {
+    method: 'POST', body: { code: 'VER-2026', label: 'Verify Test Period' }
+  });
+  const program = await apiReq(adminCookie, '/api/admin/programs', {
+    method: 'POST', body: { code: 'BSCS', name: 'BS Computer Science' }
+  });
+  const office = await apiReq(adminCookie, '/api/admin/offices', {
+    method: 'POST', body: { code: 'LIB-V', name: 'Sample Library' }
+  });
+  const reqDef = await apiReq(adminCookie, '/api/admin/requirement-definitions', {
+    method: 'POST', body: { code: 'LIB-CLR', name: 'Library Clearance', officeId: office.data.office.id }
+  });
+  const tpl = await apiReq(adminCookie, '/api/admin/clearance-templates', {
+    method: 'POST', body: { code: 'TPL-VER', name: 'Verify Template', academicPeriodId: period.data.academicPeriod.id }
+  });
+  await apiReq(adminCookie, '/api/admin/template-requirements', {
+    method: 'POST', body: { templateId: tpl.data.clearanceTemplate.id, requirementDefinitionId: reqDef.data.requirementDefinition.id, isMandatory: true }
+  });
+  const stu = await apiReq(adminCookie, '/api/admin/users', {
+    method: 'POST', body: { username: 'ver-stu', displayName: 'Verify Student', password: 'ver-pass-123', roleName: 'Student' }
+  });
+  const profile = await apiReq(adminCookie, '/api/admin/student-profiles', {
+    method: 'POST',
+    body: {
+      userId: stu.data.user.id,
+      studentNumber: 'VER-001',
+      fullName: 'Verify Student',
+      programId: program.data.program.id,
+      yearLevel: '4th Year',
+      contactNumber: '0917-000-9999'
+    }
+  });
+  await apiReq(adminCookie, '/api/admin/clearance-assignments', {
+    method: 'POST', body: { studentProfileId: profile.data.studentProfile.id, templateId: tpl.data.clearanceTemplate.id }
+  });
+
+  const stuLogin = await login('ver-stu', 'ver-pass-123');
+  const clearances = await apiReq(stuLogin.cookie, '/api/student/clearance-requests');
+  assert.equal(clearances.status, 200);
+  const v = clearances.data.requests[0].verification;
+  assert.ok(v && /^CDCMS-\d+-[A-F0-9]{10}$/.test(v.code));
+  assert.ok(v.qrSvg.trim().startsWith('<svg'));
+
+  const okRes = await fetch(`${baseUrl}/api/verify/${encodeURIComponent(v.code)}`);
+  assert.equal(okRes.status, 200);
+  const okBody = await okRes.json();
+  assert.equal(okBody.verified, true);
+  assert.equal(okBody.verificationCode, v.code);
+  assert.equal(okBody.student.studentNumber, 'VER-001');
+  assert.equal(okBody.student.contactNumber, undefined);
+
+  const tampered = v.code.slice(0, -1) + (v.code.endsWith('0') ? '1' : '0');
+  const badRes = await fetch(`${baseUrl}/api/verify/${encodeURIComponent(tampered)}`);
+  assert.equal(badRes.status, 404);
+});
+
+test('P6.5 Office and Instructor bulk approvals commit atomically, skip already approved, and block unauthorized records', async () => {
+  const adminCookie = (await login('p6-admin', ADMIN_PASS)).cookie;
+
+  const period = await apiReq(adminCookie, '/api/admin/academic-periods', {
+    method: 'POST', body: { code: 'BLK-2026', label: 'Bulk Test Period' }
+  });
+  const program = await apiReq(adminCookie, '/api/admin/programs', {
+    method: 'POST', body: { code: 'BSIT-B', name: 'BSIT Bulk' }
+  });
+  const office1 = await apiReq(adminCookie, '/api/admin/offices', {
+    method: 'POST', body: { code: 'OFF-A', name: 'Office Alpha' }
+  });
+  const office2 = await apiReq(adminCookie, '/api/admin/offices', {
+    method: 'POST', body: { code: 'OFF-B', name: 'Office Beta' }
+  });
+  const req1 = await apiReq(adminCookie, '/api/admin/requirement-definitions', {
+    method: 'POST', body: { code: 'REQ-A', name: 'Req Alpha', officeId: office1.data.office.id }
+  });
+  const req2 = await apiReq(adminCookie, '/api/admin/requirement-definitions', {
+    method: 'POST', body: { code: 'REQ-B', name: 'Req Beta', officeId: office2.data.office.id }
+  });
+  const tpl = await apiReq(adminCookie, '/api/admin/clearance-templates', {
+    method: 'POST', body: { code: 'TPL-BLK', name: 'Bulk Template', academicPeriodId: period.data.academicPeriod.id }
+  });
+  await apiReq(adminCookie, '/api/admin/template-requirements', {
+    method: 'POST', body: { templateId: tpl.data.clearanceTemplate.id, requirementDefinitionId: req1.data.requirementDefinition.id, isMandatory: true }
+  });
+  await apiReq(adminCookie, '/api/admin/template-requirements', {
+    method: 'POST', body: { templateId: tpl.data.clearanceTemplate.id, requirementDefinitionId: req2.data.requirementDefinition.id, isMandatory: true }
+  });
+
+  const staff1 = await apiReq(adminCookie, '/api/admin/users', {
+    method: 'POST', body: { username: 'bulk-staff1', displayName: 'Staff Alpha', password: 'bulk-pass-123', roleName: 'Administrative Office Personnel' }
+  });
+  const staff2 = await apiReq(adminCookie, '/api/admin/users', {
+    method: 'POST', body: { username: 'bulk-staff2', displayName: 'Staff Beta', password: 'bulk-pass-123', roleName: 'Administrative Office Personnel' }
+  });
+  await apiReq(adminCookie, '/api/admin/office-staff-assignments', {
+    method: 'POST', body: { userId: staff1.data.user.id, officeId: office1.data.office.id }
+  });
+  await apiReq(adminCookie, '/api/admin/office-staff-assignments', {
+    method: 'POST', body: { userId: staff2.data.user.id, officeId: office2.data.office.id }
+  });
+
+  const inst1 = await apiReq(adminCookie, '/api/admin/users', {
+    method: 'POST', body: { username: 'bulk-inst1', displayName: 'Prof. Bulk 1', password: 'bulk-pass-123', roleName: 'Instructor / Faculty Member' }
+  });
+  const inst2 = await apiReq(adminCookie, '/api/admin/users', {
+    method: 'POST', body: { username: 'bulk-inst2', displayName: 'Prof. Bulk 2', password: 'bulk-pass-123', roleName: 'Instructor / Faculty Member' }
+  });
+
+  for (const num of ['1', '2']) {
+    const stu = await apiReq(adminCookie, '/api/admin/users', {
+      method: 'POST', body: { username: `bulk-stu${num}`, displayName: `Bulk Student ${num}`, password: 'bulk-pass-123', roleName: 'Student' }
+    });
+    const prof = await apiReq(adminCookie, '/api/admin/student-profiles', {
+      method: 'POST', body: { userId: stu.data.user.id, studentNumber: `BLK-00${num}`, fullName: `Bulk Student ${num}`, programId: program.data.program.id }
+    });
+    await apiReq(adminCookie, '/api/admin/instructor-assignments', {
+      method: 'POST',
+      body: {
+        instructorUserId: inst1.data.user.id,
+        studentProfileId: prof.data.studentProfile.id,
+        academicPeriodId: period.data.academicPeriod.id,
+        assignmentCode: 'CS-101',
+        assignmentLabel: 'Course Clearance',
+        isMandatory: true
+      }
+    });
+    await apiReq(adminCookie, '/api/admin/clearance-assignments', {
+      method: 'POST', body: { studentProfileId: prof.data.studentProfile.id, templateId: tpl.data.clearanceTemplate.id }
+    });
+  }
+
+  const s1Login = await login('bulk-staff1', 'bulk-pass-123');
+  const s2Login = await login('bulk-staff2', 'bulk-pass-123');
+  const s1Queue = await apiReq(s1Login.cookie, '/api/staff/review-items?status=Pending');
+  const s2Queue = await apiReq(s2Login.cookie, '/api/staff/review-items?status=Pending');
+  assert.equal(s1Queue.data.items.length, 2);
+
+  const forbiddenStaff = await apiReq(s1Login.cookie, '/api/staff/review-items/bulk-approve', {
+    method: 'POST',
+    body: { recordIds: [s1Queue.data.items[0].record_id, s2Queue.data.items[0].record_id] }
+  });
+  assert.equal(forbiddenStaff.status, 403);
+
+  const staffIds = s1Queue.data.items.map((x) => x.record_id);
+  const staffBulk = await apiReq(s1Login.cookie, '/api/staff/review-items/bulk-approve', {
+    method: 'POST', body: { recordIds: staffIds }
+  });
+  assert.equal(staffBulk.status, 200);
+  assert.equal(staffBulk.data.approvedCount, 2);
+  assert.equal(staffBulk.data.skippedCount, 0);
+
+  const staffBulkRepeat = await apiReq(s1Login.cookie, '/api/staff/review-items/bulk-approve', {
+    method: 'POST', body: { recordIds: staffIds }
+  });
+  assert.equal(staffBulkRepeat.status, 200);
+  assert.equal(staffBulkRepeat.data.approvedCount, 0);
+  assert.equal(staffBulkRepeat.data.skippedCount, 2);
+
+  const i1Login = await login('bulk-inst1', 'bulk-pass-123');
+  const i2Login = await login('bulk-inst2', 'bulk-pass-123');
+  const i1Queue = await apiReq(i1Login.cookie, '/api/instructor/review-items?status=Pending');
+  assert.equal(i1Queue.data.items.length, 2);
+  const instIds = i1Queue.data.items.map((x) => x.record_id);
+
+  const forbiddenInst = await apiReq(i2Login.cookie, '/api/instructor/review-items/bulk-approve', {
+    method: 'POST', body: { recordIds: instIds }
+  });
+  assert.equal(forbiddenInst.status, 403);
+
+  const instBulk = await apiReq(i1Login.cookie, '/api/instructor/review-items/bulk-approve', {
+    method: 'POST', body: { recordIds: instIds }
+  });
+  assert.equal(instBulk.status, 200);
+  assert.equal(instBulk.data.approvedCount, 2);
+  assert.equal(instBulk.data.skippedCount, 0);
+});
