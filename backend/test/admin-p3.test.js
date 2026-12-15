@@ -356,3 +356,172 @@ test('P3 full admin configuration, assignment, instructions snapshot preservatio
     (err) => err.code === '55000'
   );
 });
+
+
+test('P3-03: Admin CSV student import supports dry-run preview, atomic commit with auto-assignment, login, and password redaction', async () => {
+  const adminLogin = await login('admin');
+  assert.equal(adminLogin.status, 200);
+  const adminCookie = adminLogin.cookie;
+
+  const period = await jsonReq('/api/admin/academic-periods', {
+    method: 'POST', cookie: adminCookie, body: { code: 'CSV-2026', label: 'CSV Test Period' }
+  });
+  const prog = await jsonReq('/api/admin/programs', {
+    method: 'POST', cookie: adminCookie, body: { code: 'BSIT-CSV', name: 'BS Information Technology' }
+  });
+  const cls = await jsonReq('/api/admin/student-classifications', {
+    method: 'POST', cookie: adminCookie, body: { code: 'REG', label: 'Regular' }
+  });
+  const office = await jsonReq('/api/admin/offices', {
+    method: 'POST', cookie: adminCookie, body: { code: 'LIB-CSV', name: 'CSV Library' }
+  });
+  const reqDef = await jsonReq('/api/admin/requirement-definitions', {
+    method: 'POST', cookie: adminCookie, body: { code: 'LIB-OK', name: 'Library Clearance', officeId: office.body.office.id }
+  });
+  const tpl = await jsonReq('/api/admin/clearance-templates', {
+    method: 'POST', cookie: adminCookie, body: { code: 'TPL-CSV', name: 'CSV Template', academicPeriodId: period.body.academicPeriod.id }
+  });
+  await jsonReq('/api/admin/template-requirements', {
+    method: 'POST', cookie: adminCookie,
+    body: { templateId: tpl.body.clearanceTemplate.id, requirementDefinitionId: reqDef.body.requirementDefinition.id, isMandatory: true }
+  });
+
+  // 1. Dry-run preview detects row errors without creating any users
+  const badCsv = [
+    'username,student_number,full_name,program_code,classification_code,year_level',
+    'csv.good,2026-9001,Good Student,BSIT-CSV,REG,3rd Year',
+    'csv.badprog,2026-9002,Bad Program Student,NOPE-999,REG,3rd Year',
+    'csv.good,2026-9003,Dup Username,BSIT-CSV,REG,3rd Year'
+  ].join('\n');
+
+  const previewBad = await jsonReq('/api/admin/students/import-csv', {
+    method: 'POST', cookie: adminCookie,
+    body: { csvText: badCsv, defaultPassword: 'CsvStudentPass123!', templateId: tpl.body.clearanceTemplate.id, dryRun: true }
+  });
+  assert.equal(previewBad.status, 200);
+  assert.equal(previewBad.body.dryRun, true);
+  assert.equal(previewBad.body.validCount, 1);
+  assert.equal(previewBad.body.errorCount, 2);
+  assert.equal(JSON.stringify(previewBad.body).includes('CsvStudentPass123!'), false);
+
+  // Attempting to commit invalid CSV fails atomically
+  const failCommit = await jsonReq('/api/admin/students/import-csv', {
+    method: 'POST', cookie: adminCookie,
+    body: { csvText: badCsv, defaultPassword: 'CsvStudentPass123!', templateId: tpl.body.clearanceTemplate.id, dryRun: false }
+  });
+  assert.equal(failCommit.status, 400);
+  assert.equal(failCommit.body.error.code, 'CSV_VALIDATION_FAILED');
+
+  // 2. Valid CSV commits atomically with clearance auto-assignment
+  const goodCsv = [
+    'username,student_number,full_name,program_code,classification_code,year_level,contact_number',
+    'csv.ana,2026-9101,"Reyes, Ana",BSIT-CSV,REG,4th Year,0917-111-2222',
+    'csv.ben,2026-9102,Ben Cruz,BSIT-CSV,REG,3rd Year,0917-333-4444'
+  ].join('\n');
+
+  const commitRes = await jsonReq('/api/admin/students/import-csv', {
+    method: 'POST', cookie: adminCookie,
+    body: { csvText: goodCsv, defaultPassword: 'CsvStudentPass123!', templateId: tpl.body.clearanceTemplate.id, dryRun: false }
+  });
+  assert.equal(commitRes.status, 201);
+  assert.equal(commitRes.body.createdUsersCount, 2);
+  assert.equal(commitRes.body.createdProfilesCount, 2);
+  assert.equal(commitRes.body.assignedClearancesCount, 2);
+
+  // Imported student can log in and see auto-assigned clearance
+  const stuLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'csv.ana', password: 'CsvStudentPass123!' })
+  });
+  assert.equal(stuLogin.status, 200);
+  const stuCookie = stuLogin.headers.get('set-cookie').split(';')[0];
+  const stuReqs = await jsonReq('/api/student/clearance-requests', { cookie: stuCookie });
+  assert.equal(stuReqs.status, 200);
+  assert.equal(stuReqs.body.requests.length, 1);
+  assert.equal(stuReqs.body.requests[0].requirements.length, 1);
+
+  // Audit log redacts passwords
+  const auditRes = await jsonReq('/api/admin/audit-events?limit=50', { cookie: adminCookie });
+  const rawAudit = JSON.stringify(auditRes.body.auditEvents);
+  assert.equal(rawAudit.includes('CsvStudentPass123!'), false);
+  assert.equal(rawAudit.includes('$argon2'), false);
+});
+
+test('P3-04: Bulk clearance assignment assigns by student list and cohort filter idempotently', async () => {
+  const adminLogin = await login('admin');
+  assert.equal(adminLogin.status, 200);
+  const adminCookie = adminLogin.cookie;
+
+  const period = await jsonReq('/api/admin/academic-periods', {
+    method: 'POST', cookie: adminCookie, body: { code: 'BLK-A-2026', label: 'Bulk Assign Period' }
+  });
+  const progA = await jsonReq('/api/admin/programs', {
+    method: 'POST', cookie: adminCookie, body: { code: 'BSBA-A', name: 'BS Business Admin' }
+  });
+  const progB = await jsonReq('/api/admin/programs', {
+    method: 'POST', cookie: adminCookie, body: { code: 'BSED-B', name: 'BS Education' }
+  });
+  const office = await jsonReq('/api/admin/offices', {
+    method: 'POST', cookie: adminCookie, body: { code: 'REG-BA', name: 'Registrar Bulk' }
+  });
+  const reqDef = await jsonReq('/api/admin/requirement-definitions', {
+    method: 'POST', cookie: adminCookie, body: { code: 'REG-OK', name: 'Registrar Clearance', officeId: office.body.office.id }
+  });
+  const tpl = await jsonReq('/api/admin/clearance-templates', {
+    method: 'POST', cookie: adminCookie, body: { code: 'TPL-BA', name: 'Bulk Assign Template', academicPeriodId: period.body.academicPeriod.id }
+  });
+  await jsonReq('/api/admin/template-requirements', {
+    method: 'POST', cookie: adminCookie,
+    body: { templateId: tpl.body.clearanceTemplate.id, requirementDefinitionId: reqDef.body.requirementDefinition.id, isMandatory: true }
+  });
+
+  // Import 3 students across two programs (without template yet)
+  const roster = [
+    'username,student_number,full_name,program_code,year_level',
+    'ba.stu1,2026-8001,Student One,BSBA-A,4th Year',
+    'ba.stu2,2026-8002,Student Two,BSBA-A,4th Year',
+    'ba.stu3,2026-8003,Student Three,BSED-B,3rd Year'
+  ].join('\n');
+  const imp = await jsonReq('/api/admin/students/import-csv', {
+    method: 'POST', cookie: adminCookie,
+    body: { csvText: roster, defaultPassword: 'BulkAssignPass123!', dryRun: false }
+  });
+  assert.equal(imp.status, 201);
+  const [s1, s2, s3] = imp.body.students;
+
+  // Bulk assign by explicit studentProfileIds (first student only)
+  const firstRun = await jsonReq('/api/admin/clearance-assignments/bulk', {
+    method: 'POST', cookie: adminCookie,
+    body: { templateId: tpl.body.clearanceTemplate.id, studentProfileIds: [s1.studentProfileId] }
+  });
+  assert.equal(firstRun.status, 201);
+  assert.equal(firstRun.body.createdCount, 1);
+  assert.equal(firstRun.body.alreadyAssignedCount, 0);
+
+  // Bulk assign by program cohort (BSBA-A has s1 + s2 -> s1 already assigned, s2 newly created)
+  const cohortRun = await jsonReq('/api/admin/clearance-assignments/bulk', {
+    method: 'POST', cookie: adminCookie,
+    body: { templateId: tpl.body.clearanceTemplate.id, programId: progA.body.program.id }
+  });
+  assert.equal(cohortRun.status, 201);
+  assert.equal(cohortRun.body.totalProcessed, 2);
+  assert.equal(cohortRun.body.createdCount, 1);
+  assert.equal(cohortRun.body.alreadyAssignedCount, 1);
+
+  // Repeat cohort run is fully idempotent (200 OK, 0 created, 2 already assigned)
+  const repeatRun = await jsonReq('/api/admin/clearance-assignments/bulk', {
+    method: 'POST', cookie: adminCookie,
+    body: { templateId: tpl.body.clearanceTemplate.id, programId: progA.body.program.id }
+  });
+  assert.equal(repeatRun.status, 200);
+  assert.equal(repeatRun.body.createdCount, 0);
+  assert.equal(repeatRun.body.alreadyAssignedCount, 2);
+
+  // Confirm BSED-B student (s3) was NOT assigned by progA cohort
+  const reqList = await jsonReq('/api/admin/clearance-requests', { cookie: adminCookie });
+  const assignedProfileIds = new Set(reqList.body.clearanceRequests.map((r) => r.student_profile_id));
+  assert.equal(assignedProfileIds.has(s1.studentProfileId), true);
+  assert.equal(assignedProfileIds.has(s2.studentProfileId), true);
+  assert.equal(assignedProfileIds.has(s3.studentProfileId), false);
+});

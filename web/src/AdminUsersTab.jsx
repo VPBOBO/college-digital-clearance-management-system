@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { api } from './api.js';
+import AdminStudentImportCard from './AdminStudentImportCard.jsx';
 
 export default function AdminUsersTab({ user, data, onChanged, onError }) {
   const [busy, setBusy] = useState(false);
@@ -20,6 +21,8 @@ export default function AdminUsersTab({ user, data, onChanged, onError }) {
 
   return (
     <div className="admin-stack">
+      <AdminStudentImportCard data={data} onChanged={onChanged} onError={onError} />
+
       <section className="admin-card">
         <div className="admin-card-head">
           <h3>User Accounts</h3>

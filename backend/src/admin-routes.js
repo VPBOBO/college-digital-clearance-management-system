@@ -4,6 +4,7 @@ import {
   academicPeriodsService,
   academicYearsService,
   assignClearance,
+  bulkAssignClearance,
   clearanceTemplatesService,
   createUser,
   deactivateUser,
@@ -21,6 +22,7 @@ import {
   studentProfilesService,
   templateRequirementsService,
   termsService,
+  importStudentsCsv,
   updateUser
 } from './admin-service.js';
 
@@ -126,9 +128,19 @@ export function createAdminRouter(pool) {
     res.json({ clearanceRequests });
   }));
 
+  router.post('/students/import-csv', asyncRoute(async (req, res) => {
+    const result = await importStudentsCsv(pool, req.user.id, req.body);
+    res.status(result.dryRun ? 200 : 201).json(result);
+  }));
+
   router.post('/clearance-assignments', asyncRoute(async (req, res) => {
     const result = await assignClearance(pool, req.user.id, req.body);
     res.status(result.created ? 201 : 200).json(result);
+  }));
+
+  router.post('/clearance-assignments/bulk', asyncRoute(async (req, res) => {
+    const result = await bulkAssignClearance(pool, req.user.id, req.body);
+    res.status(result.createdCount > 0 ? 201 : 200).json(result);
   }));
 
   // Admin Configuration Audit Events

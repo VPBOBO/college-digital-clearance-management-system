@@ -4,6 +4,7 @@ import AdminUsersTab from './AdminUsersTab.jsx';
 import AdminCatalogsTab from './AdminCatalogsTab.jsx';
 import AdminTemplatesTab from './AdminTemplatesTab.jsx';
 import AdminInstructorAssignmentsCard from './AdminInstructorAssignmentsCard.jsx';
+import AdminBulkAssignCard from './AdminBulkAssignCard.jsx';
 
 export default function AdminDashboard({ user, Header }) {
   const [tab, setTab] = useState('users');
@@ -159,6 +160,7 @@ export default function AdminDashboard({ user, Header }) {
 
         {tab === 'assignments' && (
           <div className="admin-stack">
+            <AdminBulkAssignCard data={data} onChanged={onChanged} onError={setError} />
             <AdminInstructorAssignmentsCard data={data} onChanged={onChanged} onError={setError} />
 
             <section className="admin-card">

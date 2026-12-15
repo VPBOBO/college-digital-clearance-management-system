@@ -177,3 +177,16 @@ button.compact{padding:7px 12px;font-size:12px;border-radius:8px;white-space:now
   max-width: 240px;
 }
 .queue-match-note { font-size: 13px; color: #526780; margin: -4px 0 12px; }
+
+/* Admin CSV Import */
+.csv-textarea {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  padding: 10px 12px;
+  border: 1px solid #cad5e2;
+  border-radius: 10px;
+  background: #f9fbfd;
+  color: #10243d;
+  resize: vertical;
+}
