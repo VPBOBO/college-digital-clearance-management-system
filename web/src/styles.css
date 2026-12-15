@@ -154,3 +154,26 @@ button.compact{padding:7px 12px;font-size:12px;border-radius:8px;white-space:now
 .item-head-left { display: flex; align-items: flex-start; gap: 12px; }
 .bulk-check { width: 18px; height: 18px; margin-top: 4px; accent-color: #173b65; cursor: pointer; flex-shrink: 0; }
 .item-card.selected { border-color: #3479ad; box-shadow: 0 0 0 2px #3479ad22; }
+
+/* Reviewer Queue Search & Filters */
+.queue-toolbar .toolbar { align-items: center; flex-wrap: wrap; gap: 10px; }
+.queue-search {
+  flex: 1 1 240px;
+  min-width: 200px;
+  padding: 9px 12px;
+  border: 1px solid #cad5e2;
+  border-radius: 10px;
+  font-size: 14px;
+  background: #fff;
+  color: #10243d;
+}
+.queue-select {
+  padding: 9px 10px;
+  border: 1px solid #cad5e2;
+  border-radius: 10px;
+  font-size: 13px;
+  background: #fff;
+  color: #10243d;
+  max-width: 240px;
+}
+.queue-match-note { font-size: 13px; color: #526780; margin: -4px 0 12px; }

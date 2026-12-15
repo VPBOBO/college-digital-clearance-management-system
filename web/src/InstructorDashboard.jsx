@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import QuickRemarkChips from './QuickRemarkChips.jsx';
+import ReviewQueueToolbar, { filterReviewItems } from './ReviewQueueToolbar.jsx';
 import { api } from './api.js';
 
 function InstructorReviewItem({ item, onDecision, busy, selectable, selected, onToggleSelect }) {
@@ -192,6 +193,9 @@ function InstructorReviewItem({ item, onDecision, busy, selectable, selected, on
 
 export default function InstructorDashboard({ user, Header }) {
   const [filter, setFilter] = useState('Pending');
+  const [search, setSearch] = useState('');
+  const [requirementCode, setRequirementCode] = useState('');
+  const [programName, setProgramName] = useState('');
   const [items, setItems] = useState([]);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [counts, setCounts] = useState({ pending: 0, approved: 0, rejected: 0, total: 0 });
@@ -214,13 +218,22 @@ export default function InstructorDashboard({ user, Header }) {
     }
   }
 
-  useEffect(() => { load(); }, [filter]);
+  useEffect(() => { setRequirementCode(''); setProgramName(''); load(); }, [filter]);
 
-  const selectableItems = useMemo(
-    () => items.filter((x) => (x.status === 'Pending' || x.status === 'Rejected') && x.assignment_is_active !== false),
-    [items]
+  const filteredItems = useMemo(
+    () => filterReviewItems(items, { search, requirementCode, programName }),
+    [items, search, requirementCode, programName]
   );
-  const allSelected = selectableItems.length > 0 && selectableItems.every((x) => selectedIds.has(x.record_id));
+  const selectableItems = useMemo(
+    () => filteredItems.filter((x) => (x.status === 'Pending' || x.status === 'Rejected') && x.assignment_is_active !== false),
+    [filteredItems]
+  );
+  const visibleSelectedIds = useMemo(
+    () => selectableItems.filter((x) => selectedIds.has(x.record_id)).map((x) => x.record_id),
+    [selectableItems, selectedIds]
+  );
+  const allSelected = selectableItems.length > 0 && visibleSelectedIds.length === selectableItems.length;
+  const hasNarrowFilter = Boolean(search.trim() || requirementCode || programName);
 
   function toggleSelect(recordId) {
     setSelectedIds((prev) => {
@@ -232,19 +245,26 @@ export default function InstructorDashboard({ user, Header }) {
   }
 
   function toggleSelectAll() {
-    if (allSelected) setSelectedIds(new Set());
-    else setSelectedIds(new Set(selectableItems.map((x) => x.record_id)));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        for (const it of selectableItems) next.delete(it.record_id);
+      } else {
+        for (const it of selectableItems) next.add(it.record_id);
+      }
+      return next;
+    });
   }
 
   async function bulkApprove() {
-    if (selectedIds.size === 0) return;
+    if (visibleSelectedIds.length === 0) return;
     setBusy(true);
     setMessage('');
     setError('');
     try {
       const res = await api('/api/instructor/review-items/bulk-approve', {
         method: 'POST',
-        body: JSON.stringify({ recordIds: [...selectedIds] })
+        body: JSON.stringify({ recordIds: visibleSelectedIds })
       });
       const skippedNote = res.skippedCount > 0 ? ` (${res.skippedCount} already approved)` : '';
       setMessage(`Bulk approved ${res.approvedCount} instructor ${res.approvedCount === 1 ? 'requirement' : 'requirements'}${skippedNote}.`);
@@ -293,7 +313,7 @@ export default function InstructorDashboard({ user, Header }) {
             <p className="eyebrow">INSTRUCTOR REVIEW WORKSPACE</p>
             <h1>Assigned student requirements</h1>
             <p className="muted">
-              Approve cleared students individually or in bulk, or flag a deficiency. Cleared: {counts.approved} of {counts.total}.
+              Filter by student, program, or course code to approve individually or in bulk. Cleared: {counts.approved} of {counts.total}.
             </p>
           </div>
           <div className="counter">
@@ -302,33 +322,41 @@ export default function InstructorDashboard({ user, Header }) {
           </div>
         </div>
 
-        <div className="toolbar">
-          <label className="filter-label">
-            Show
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option value="Pending">Pending Review</option>
-              <option value="Rejected">Action Required (Deficiencies)</option>
-              <option value="Approved">Approved / Cleared</option>
-              <option value="All">All Assigned</option>
-            </select>
-          </label>
-          <button className="secondary" onClick={load} disabled={busy}>Refresh</button>
-        </div>
+        <ReviewQueueToolbar
+          items={items}
+          statusFilter={filter}
+          onStatusChange={setFilter}
+          statusAllLabel="All Assigned"
+          search={search}
+          onSearchChange={setSearch}
+          requirementCode={requirementCode}
+          onRequirementChange={setRequirementCode}
+          programName={programName}
+          onProgramChange={setProgramName}
+          onRefresh={load}
+          busy={busy}
+        />
+
+        {hasNarrowFilter && (
+          <p className="queue-match-note">
+            Showing {filteredItems.length} of {items.length} items.
+          </p>
+        )}
 
         {selectableItems.length > 0 && (
           <div className="bulk-bar">
             <label className="check-inline">
               <input type="checkbox" checked={allSelected} disabled={busy} onChange={toggleSelectAll} />
-              Select all approvable ({selectableItems.length})
+              Select all visible ({selectableItems.length})
             </label>
             <div className="bulk-bar-actions">
-              {selectedIds.size > 0 && (
+              {visibleSelectedIds.length > 0 && (
                 <button type="button" className="secondary compact" disabled={busy} onClick={() => setSelectedIds(new Set())}>
                   Clear
                 </button>
               )}
-              <button type="button" className="approve compact" disabled={busy || selectedIds.size === 0} onClick={bulkApprove}>
-                Approve Selected ({selectedIds.size})
+              <button type="button" className="approve compact" disabled={busy || visibleSelectedIds.length === 0} onClick={bulkApprove}>
+                Approve Selected ({visibleSelectedIds.length})
               </button>
             </div>
           </div>
@@ -337,16 +365,16 @@ export default function InstructorDashboard({ user, Header }) {
         {message && <div className="notice success">{message}</div>}
         {error && <div className="notice error">{error}</div>}
         {busy && <p className="muted">Loading…</p>}
-        {!busy && items.length === 0 && (
+        {!busy && filteredItems.length === 0 && (
           <div className="empty">
             <div className="empty-icon">✓</div>
-            <h2>No {filter === 'All' ? 'assigned' : filter === 'Rejected' ? 'action required' : filter.toLowerCase()} items</h2>
-            <p className="muted">There are no instructor clearance items matching this filter.</p>
+            <h2>{hasNarrowFilter ? 'No matching items' : `No ${filter === 'All' ? 'assigned' : filter === 'Rejected' ? 'action required' : filter.toLowerCase()} items`}</h2>
+            <p className="muted">{hasNarrowFilter ? 'Try clearing the search box or filter dropdowns.' : 'There are no instructor clearance items matching this filter.'}</p>
           </div>
         )}
 
         <section className="item-list">
-          {items.map((item) => (
+          {filteredItems.map((item) => (
             <InstructorReviewItem
               key={item.record_id}
               item={item}

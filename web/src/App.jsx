@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import QuickRemarkChips from './QuickRemarkChips.jsx';
+import ReviewQueueToolbar, { filterReviewItems } from './ReviewQueueToolbar.jsx';
 import { api } from './api.js';
 import AdminDashboard from './AdminDashboard.jsx';
 import InstructorDashboard from './InstructorDashboard.jsx';
@@ -224,6 +225,9 @@ function ReviewItem({ item, onDecision, busy, selectable, selected, onToggleSele
 
 function StaffDashboard({ user }) {
   const [filter, setFilter] = useState('Pending');
+  const [search, setSearch] = useState('');
+  const [requirementCode, setRequirementCode] = useState('');
+  const [programName, setProgramName] = useState('');
   const [items, setItems] = useState([]);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -240,10 +244,22 @@ function StaffDashboard({ user }) {
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
-  useEffect(()=>{load();},[filter]);
+  useEffect(()=>{ setRequirementCode(''); setProgramName(''); load(); },[filter]);
 
-  const selectableItems = useMemo(() => items.filter(x => x.status === 'Pending' || x.status === 'Rejected'), [items]);
-  const allSelected = selectableItems.length > 0 && selectableItems.every(x => selectedIds.has(x.record_id));
+  const filteredItems = useMemo(
+    () => filterReviewItems(items, { search, requirementCode, programName }),
+    [items, search, requirementCode, programName]
+  );
+  const selectableItems = useMemo(
+    () => filteredItems.filter(x => x.status === 'Pending' || x.status === 'Rejected'),
+    [filteredItems]
+  );
+  const visibleSelectedIds = useMemo(
+    () => selectableItems.filter(x => selectedIds.has(x.record_id)).map(x => x.record_id),
+    [selectableItems, selectedIds]
+  );
+  const allSelected = selectableItems.length > 0 && visibleSelectedIds.length === selectableItems.length;
+  const hasNarrowFilter = Boolean(search.trim() || requirementCode || programName);
 
   function toggleSelect(recordId) {
     setSelectedIds(prev => {
@@ -255,17 +271,24 @@ function StaffDashboard({ user }) {
   }
 
   function toggleSelectAll() {
-    if (allSelected) setSelectedIds(new Set());
-    else setSelectedIds(new Set(selectableItems.map(x => x.record_id)));
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (allSelected) {
+        for (const it of selectableItems) next.delete(it.record_id);
+      } else {
+        for (const it of selectableItems) next.add(it.record_id);
+      }
+      return next;
+    });
   }
 
   async function bulkApprove() {
-    if (selectedIds.size === 0) return;
+    if (visibleSelectedIds.length === 0) return;
     setBusy(true); setMessage(''); setError('');
     try {
       const res = await api('/api/staff/review-items/bulk-approve', {
         method: 'POST',
-        body: JSON.stringify({ recordIds: [...selectedIds] })
+        body: JSON.stringify({ recordIds: visibleSelectedIds })
       });
       const skippedNote = res.skippedCount > 0 ? ` (${res.skippedCount} already approved)` : '';
       setMessage(`Bulk approved ${res.approvedCount} ${res.approvedCount === 1 ? 'requirement' : 'requirements'}${skippedNote}.`);
@@ -295,25 +318,39 @@ function StaffDashboard({ user }) {
   return <>
     <Header user={user} roleBadge="Staff Portal" onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}} />
     <main className="page-wrap">
-      <div className="page-heading"><div><p className="eyebrow">OFFICE REVIEW WORKSPACE</p><h1>Review requirements</h1><p className="muted">Approve cleared students individually or in bulk, or flag a deficiency so they know what to settle.</p></div><div className="counter"><strong>{pendingCount}</strong><span>{filter==='Pending'?'Pending in this view':'Pending shown'}</span></div></div>
-      <div className="toolbar"><label className="filter-label">Show<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="Pending">Pending Review</option><option value="Rejected">Action Required (Deficiencies)</option><option value="Approved">Approved / Cleared</option><option value="All">All Requirements</option></select></label><button className="secondary" onClick={load} disabled={busy}>Refresh</button></div>
+      <div className="page-heading"><div><p className="eyebrow">OFFICE REVIEW WORKSPACE</p><h1>Review requirements</h1><p className="muted">Filter by student, program, or requirement to approve individually or in bulk, or flag a deficiency.</p></div><div className="counter"><strong>{pendingCount}</strong><span>{filter==='Pending'?'Pending in this view':'Pending shown'}</span></div></div>
+      <ReviewQueueToolbar
+        items={items}
+        statusFilter={filter}
+        onStatusChange={setFilter}
+        statusAllLabel="All Requirements"
+        search={search}
+        onSearchChange={setSearch}
+        requirementCode={requirementCode}
+        onRequirementChange={setRequirementCode}
+        programName={programName}
+        onProgramChange={setProgramName}
+        onRefresh={load}
+        busy={busy}
+      />
+      {hasNarrowFilter && <p className="queue-match-note">Showing {filteredItems.length} of {items.length} {filterLabel} items.</p>}
       {selectableItems.length > 0 && <div className="bulk-bar">
         <label className="check-inline">
           <input type="checkbox" checked={allSelected} disabled={busy} onChange={toggleSelectAll} />
-          Select all approvable ({selectableItems.length})
+          Select all visible ({selectableItems.length})
         </label>
         <div className="bulk-bar-actions">
-          {selectedIds.size > 0 && <button type="button" className="secondary compact" disabled={busy} onClick={() => setSelectedIds(new Set())}>Clear</button>}
-          <button type="button" className="approve compact" disabled={busy || selectedIds.size === 0} onClick={bulkApprove}>
-            Approve Selected ({selectedIds.size})
+          {visibleSelectedIds.length > 0 && <button type="button" className="secondary compact" disabled={busy} onClick={() => setSelectedIds(new Set())}>Clear</button>}
+          <button type="button" className="approve compact" disabled={busy || visibleSelectedIds.length === 0} onClick={bulkApprove}>
+            Approve Selected ({visibleSelectedIds.length})
           </button>
         </div>
       </div>}
       {message && <div className="notice success">{message}</div>}
       {error && <div className="notice error">{error}</div>}
       {busy && <p className="muted">Loading…</p>}
-      {!busy && items.length===0 && <div className="empty"><div className="empty-icon">✓</div><h2>No {filterLabel} items</h2><p className="muted">There are no items matching this filter for your office assignment.</p></div>}
-      <section className="item-list">{items.map(item=><ReviewItem key={item.record_id} item={item} onDecision={decide} busy={busy} selectable={item.status==='Pending'||item.status==='Rejected'} selected={selectedIds.has(item.record_id)} onToggleSelect={toggleSelect} />)}</section>
+      {!busy && filteredItems.length===0 && <div className="empty"><div className="empty-icon">✓</div><h2>{hasNarrowFilter ? 'No matching items' : `No ${filterLabel} items`}</h2><p className="muted">{hasNarrowFilter ? 'Try clearing the search box or filter dropdowns.' : 'There are no items matching this filter for your office assignment.'}</p></div>}
+      <section className="item-list">{filteredItems.map(item=><ReviewItem key={item.record_id} item={item} onDecision={decide} busy={busy} selectable={item.status==='Pending'||item.status==='Rejected'} selected={selectedIds.has(item.record_id)} onToggleSelect={toggleSelect} />)}</section>
     </main>
   </>;
 }
