@@ -11,19 +11,31 @@ You can download the prebuilt `app-debug.apk` from the `v0.7.1` GitHub Release:
 
 ## Requirements
 
-- Node.js 22 to 26
+- Node.js 22 to 26 (Node.js 22 LTS is recommended on Windows so `argon2` installs prebuilt binaries without needing C++ build tools)
 - PostgreSQL running locally
 - Android Studio or `adb` (optional, only needed if you want to connect or build the Android app; building from source requires JDK 17+)
 
 ## First-Time Setup
 
+First, create the local PostgreSQL database `cdcms_dev` (the default `_dev` database name in `backend/.env.example`) via pgAdmin 4 or SQL Shell (`psql`).
+
 Copy the example env file and edit `DATABASE_URL` in `backend/.env` with your local PostgreSQL username and password:
+
+Linux / macOS:
 
 ```bash
 cp backend/.env.example backend/.env
 ```
 
+Windows (PowerShell):
+
+```powershell
+Copy-Item backend\.env.example backend\.env
+```
+
 Then install dependencies, run the database migrations, and load the sample campus data:
+
+Linux / macOS:
 
 ```bash
 (cd backend && npm ci)
@@ -31,14 +43,41 @@ Then install dependencies, run the database migrations, and load the sample camp
 cd backend && npm run db:migrate && npm run db:seed:campus
 ```
 
+Windows (PowerShell):
+
+```powershell
+cd backend
+npm ci
+npm run db:migrate
+npm run db:seed:campus
+cd ..\web
+npm ci
+```
+
 `npm run db:seed:campus` populates your local `_dev` database with sample accounts, offices, subjects, and student clearance requests. All seeded demo accounts use the password `test123` (`SEED_PASSWORD` in `backend/.env`).
 
 ## Running the App
 
-Start both the backend and the web frontend from the repo root:
+Linux / macOS (starts both the backend and the web frontend from the repo root):
 
 ```bash
 ./scripts/dev-up.sh
+```
+
+**Windows (PowerShell):** `./scripts/dev-up.sh` is a bash script (works in Git Bash or WSL, not PowerShell). In PowerShell, start the backend and web frontend in two separate terminals from the repo root:
+
+Terminal 1 (backend):
+
+```powershell
+cd backend
+npm start
+```
+
+Terminal 2 (web):
+
+```powershell
+cd web
+npm run dev
 ```
 
 Once running, open:
@@ -97,7 +136,7 @@ Opening `http://127.0.0.1:5173/?verify=<code>` calls `GET /api/verify/<code>`, c
 
 1. Install `app-debug.apk` on your phone (or build it from `android/`).
 2. Over USB with no Wi-Fi: plug in your phone with USB debugging enabled and run `adb reverse tcp:3000 tcp:3000` (`./scripts/dev-up.sh` runs this automatically if `adb` detects your device). On the login screen, tap `Change server`, enter `127.0.0.1` (or tap `Local / USB`), and sign in.
-3. Over Wi-Fi: set `HOST=0.0.0.0` and `ALLOW_LAN=YES` in `backend/.env` and restart the backend. On the login screen, tap `Change server` and enter your PC's local IP address (for example `192.168.1.10`, which `dev-up.sh` prints on startup).
+3. Over Wi-Fi: set `HOST=0.0.0.0` and `ALLOW_LAN=YES` in `backend/.env` and restart the backend. On the login screen, tap `Change server` and enter your PC's local IP address (for example `192.168.1.10`, which `dev-up.sh` prints on startup). On Windows over Wi-Fi, allow Node.js through Windows Defender Firewall if prompted.
 
 ## Useful Demo Commands
 

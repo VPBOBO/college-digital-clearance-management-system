@@ -264,6 +264,9 @@ set -a && source .env && set +a
 psql "$DATABASE_URL"
 ```
 
+On Windows (`set -a && source .env` is bash-only), open **SQL Shell (psql)** and connect to `cdcms_dev`, or pass the connection string from `backend/.env` directly in PowerShell:
+`psql "<your DATABASE_URL>"`
+
 Inside `psql`, list tables and inspect row counts or `student1`'s item statuses:
 
 ```sql
