@@ -10,9 +10,26 @@ The seeded demo database uses generic placeholder accounts (`Student 1`, `Instru
 - **Office reviewer & instructor queues (web & Android):** Filter by status, program, or requirement, search by student name or ID, approve one item or approve in bulk, flag deficiencies with optional notes, and resolve flagged items later.
 - **Student view (web & Android):** Track office and instructor requirements, read reviewer notes, print or share a clearance slip, and check slip authenticity through the QR verification page.
 
+## Latest Release (`v0.7.1`)
+
+- **GitHub Release:** [v0.7.1 Release Notes](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/tag/v0.7.1)
+- **Prebuilt Android APK:** [Download `app-debug.apk` (v0.7.1)](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.7.1/app-debug.apk)
+
 ## Running locally
 
 Requirements: Node.js 22–26, PostgreSQL, and JDK 17+ (if building the Android app).
+
+### First-Time Setup
+
+```bash
+cp backend/.env.example backend/.env
+# Edit backend/.env with your local PostgreSQL credentials (DATABASE_URL)
+(cd backend && npm ci)
+(cd web && npm ci)
+cd backend && npm run db:migrate && npm run db:seed:campus
+```
+
+> `npm run db:seed:campus` populates the local `_dev` database and creates the demo accounts `student1`, `librarian`, `instructor1`, and `admin` with default password `test123` (`SEED_PASSWORD` in `backend/.env`).
 
 Start the backend (`:3000`) and web app (`:5173`), and forward port `3000` to any connected Android device over `adb`:
 

@@ -41,7 +41,7 @@ function Login({ onLogin, onOpenVerify }) {
       <div className="verify-entry">
         <button type="button" className="secondary" style={{width:'100%'}} onClick={onOpenVerify}>Verify a Clearance Slip</button>
       </div>
-      <p className="tiny">Demo accounts are created by the local seed command. The generated password is printed once in that terminal.</p>
+      <p className="tiny">Demo accounts are created by the local seed command using <code>SEED_PASSWORD</code> (defaults to <code>test123</code> in <code>backend/.env.example</code>).</p>
     </section>
   </main>;
 }

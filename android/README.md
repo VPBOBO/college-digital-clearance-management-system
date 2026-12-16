@@ -19,6 +19,6 @@ Windows:
 ## Connecting to the local backend
 
 - **USB or emulator:** Run `adb reverse tcp:3000 tcp:3000` (done automatically by `./scripts/dev-up.sh`). The app defaults to `http://127.0.0.1:3000`.
-- **Wi-Fi phone:** Set `ALLOW_LAN=YES` in `backend/.env`, open **Server Connection** on the login screen, and enter your PC's LAN IP (e.g. `192.168.1.10`).
+- **Wi-Fi phone:** Set `ALLOW_LAN=YES` in `backend/.env`, tap **Change server** on the login screen, and enter your PC's LAN IP (e.g. `192.168.1.10`).
 
 Sign in with password `test123` using `student1`, `librarian`, `instructor1`, or `admin`.
