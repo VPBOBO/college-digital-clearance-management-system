@@ -112,6 +112,7 @@ cd backend && npm test                              # run backend unit tests
 
 ## Project Folders
 
+- [`docs/DATABASE.md`](docs/DATABASE.md): PostgreSQL schema guide, ER diagram, and local inspection commands.
 - [`backend/README.md`](backend/README.md): Node.js and Express API, PostgreSQL migrations, seeds, and tests.
 - [`web/README.md`](web/README.md): React and Vite web portal.
 - [`android/README.md`](android/README.md): Android Java app and Gradle build instructions.

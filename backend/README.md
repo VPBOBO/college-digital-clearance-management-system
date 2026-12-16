@@ -1,6 +1,6 @@
 # CDCMS Backend
 
-Node.js, Express, and PostgreSQL API for the web portal and Android app.
+Node.js, Express, and PostgreSQL API for the web portal and Android app. See [docs/DATABASE.md](../docs/DATABASE.md) for the database schema, ER diagram, and table reference.
 
 ## Setup
 
