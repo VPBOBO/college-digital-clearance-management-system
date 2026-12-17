@@ -42,15 +42,9 @@ function parseEnv(text) {
   return out;
 }
 
-if (!fs.existsSync(envPath)) {
-  fs.copyFileSync(envExamplePath, envPath);
-  console.log('Created backend/.env from backend/.env.example');
-}
-
-let envText = fs.readFileSync(envPath, 'utf8');
-const initialEnv = parseEnv(envText);
-if (!initialEnv.DATABASE_URL || initialEnv.DATABASE_URL.includes('CHANGE_THIS_LOCAL_PASSWORD')) {
-  console.log('\n=== First-Time Setup ===');
+async function promptAndSaveEnv(isRetry = false) {
+  let envText = fs.readFileSync(envPath, 'utf8');
+  console.log(isRetry ? '\n=== Re-enter PostgreSQL Credentials ===' : '\n=== First-Time Setup ===');
   console.log('Enter the local PostgreSQL account you created when installing PostgreSQL.\n');
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const pgUser = (await rl.question('PostgreSQL username [postgres]: ')).trim() || 'postgres';
@@ -68,9 +62,21 @@ if (!initialEnv.DATABASE_URL || initialEnv.DATABASE_URL.includes('CHANGE_THIS_LO
   envText = envText.replace(/^DATABASE_URL=.*$/m, `DATABASE_URL=${dbUrl}`);
   if (lanAns === 'y' || lanAns === 'yes') {
     envText = envText.replace(/^HOST=.*$/m, 'HOST=0.0.0.0').replace(/^ALLOW_LAN=.*$/m, 'ALLOW_LAN=YES');
+  } else {
+    envText = envText.replace(/^HOST=.*$/m, 'HOST=127.0.0.1').replace(/^ALLOW_LAN=.*$/m, 'ALLOW_LAN=NO');
   }
   fs.writeFileSync(envPath, envText);
   console.log('Saved backend/.env\n');
+}
+
+if (!fs.existsSync(envPath)) {
+  fs.copyFileSync(envExamplePath, envPath);
+  console.log('Created backend/.env from backend/.env.example');
+}
+
+const initialEnv = parseEnv(fs.readFileSync(envPath, 'utf8'));
+if (!initialEnv.DATABASE_URL || initialEnv.DATABASE_URL.includes('CHANGE_THIS_LOCAL_PASSWORD')) {
+  await promptAndSaveEnv(false);
 }
 
 if (!fs.existsSync(path.join(backendDir, 'node_modules'))) {
@@ -82,34 +88,48 @@ if (!fs.existsSync(path.join(webDir, 'node_modules'))) {
   runNpm(['ci'], webDir);
 }
 
-const env = parseEnv(fs.readFileSync(envPath, 'utf8'));
-const targetUrl = new URL(env.DATABASE_URL);
-const dbName = targetUrl.pathname.replace(/^\//, '');
 const { Client } = createRequire(path.join(backendDir, 'package.json'))('pg');
 
 async function ensureDatabase() {
-  const client = new Client({ connectionString: env.DATABASE_URL });
-  try {
-    await client.connect();
-    await client.end();
-  } catch (err) {
-    if (err.code === '3D000' && /^[a-zA-Z0-9_]+$/.test(dbName)) {
-      console.log(`Database "${dbName}" does not exist yet — creating it automatically...`);
-      const adminUrl = new URL(env.DATABASE_URL);
-      adminUrl.pathname = '/postgres';
-      const admin = new Client({ connectionString: adminUrl.toString() });
-      await admin.connect();
-      await admin.query(`CREATE DATABASE "${dbName}"`);
-      await admin.end();
-    } else {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const env = parseEnv(fs.readFileSync(envPath, 'utf8'));
+    const targetUrl = new URL(env.DATABASE_URL);
+    const dbName = targetUrl.pathname.replace(/^\//, '');
+    const client = new Client({ connectionString: env.DATABASE_URL });
+    try {
+      await client.connect();
+      await client.end();
+      return env;
+    } catch (err) {
+      if (err.code === '3D000' && /^[a-zA-Z0-9_]+$/.test(dbName)) {
+        console.log(`Database "${dbName}" does not exist yet — creating it automatically...`);
+        const adminUrl = new URL(env.DATABASE_URL);
+        adminUrl.pathname = '/postgres';
+        const admin = new Client({ connectionString: adminUrl.toString() });
+        try {
+          await admin.connect();
+          await admin.query(`CREATE DATABASE "${dbName}"`);
+          await admin.end();
+          return env;
+        } catch (createErr) {
+          console.error('\nCould not auto-create database:', createErr.message);
+          console.error(`Create "${dbName}" manually in pgAdmin 4 or psql, then re-run the starter.`);
+          process.exit(1);
+        }
+      }
+      if ((err.code === '28P01' || err.code === '28000') && attempt < 2) {
+        console.error('\nPostgreSQL rejected those credentials:', err.message);
+        await promptAndSaveEnv(true);
+        continue;
+      }
       console.error('\nCould not connect to PostgreSQL:', err.message);
-      console.error('Check that PostgreSQL is running and DATABASE_URL in backend/.env has the right username/password.');
+      console.error('Check that PostgreSQL is running on port 5432 and DATABASE_URL in backend/.env is correct.');
       process.exit(1);
     }
   }
 }
 
-await ensureDatabase();
+const env = await ensureDatabase();
 runNpm(['run', 'db:migrate'], backendDir);
 
 const checkClient = new Client({ connectionString: env.DATABASE_URL });
