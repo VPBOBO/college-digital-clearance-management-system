@@ -4,88 +4,35 @@ CDCMS is a local web and Android prototype for college student clearance using s
 
 ## Download (Android APK)
 
-You can download the prebuilt `app-debug.apk` from the `v0.8.0` GitHub Release:
+You do **not** need Android Studio or `adb` to test the mobile app. Download the prebuilt `app-debug.apk` from the `v0.8.0` GitHub Release straight to your phone:
 
 - [v0.8.0 Release page](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/tag/v0.8.0)
 - [Direct download: `app-debug.apk`](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.8.0/app-debug.apk)
 
-## Requirements
+## Quick Start (Windows & Linux — Recommended)
 
-- Node.js 22 to 26 (Node.js 22 LTS is recommended on Windows so `argon2` installs prebuilt binaries without needing C++ build tools)
-- PostgreSQL running locally
-- Android Studio or `adb` (optional, only needed if you want to connect or build the Android app; building from source requires JDK 17+)
+### 1. One-Time Installs
+- **Node.js 22 LTS** ([nodejs.org](https://nodejs.org/)) — Node 22 LTS is recommended on Windows so `argon2` installs without C++ build tools.
+- **PostgreSQL** ([postgresql.org/download](https://www.postgresql.org/download/)) — remember the password you set for the `postgres` user during installation.
+- **Get the project:** Click **Code -> Download ZIP** on GitHub and extract it (or run `git clone https://github.com/VPBOBO/college-digital-clearance-management-system.git`).
 
-## First-Time Setup
+### 2. Run the One-Click Starter
 
-First, create the local PostgreSQL database `cdcms_dev` (the default `_dev` database name in `backend/.env.example`) via pgAdmin 4 or SQL Shell (`psql`).
+**Windows:**
+- Open the extracted folder in File Explorer and **double-click `start-windows.bat`**.
 
-Copy the example env file and edit `DATABASE_URL` in `backend/.env` with your local PostgreSQL username and password:
-
-Linux / macOS:
-
+**Linux:**
 ```bash
-cp backend/.env.example backend/.env
+./start-linux.sh
 ```
 
-Windows (PowerShell):
+On the first run, the starter automatically:
+1. Asks for your local PostgreSQL username/password (default user: `postgres`) and whether you want to test from an Android phone on the same Wi-Fi.
+2. Creates `backend/.env` and creates the `cdcms_dev` database if it does not exist yet.
+3. Installs dependencies (`npm ci`), runs migrations, and loads the sample campus demo data.
+4. Prints your **Web URL** (`http://127.0.0.1:5173`) and **PC Wi-Fi IP**, then starts both the backend and web portal.
 
-```powershell
-Copy-Item backend\.env.example backend\.env
-```
-
-Then install dependencies, run the database migrations, and load the sample campus data:
-
-Linux / macOS:
-
-```bash
-(cd backend && npm ci)
-(cd web && npm ci)
-cd backend && npm run db:migrate && npm run db:seed:campus
-```
-
-Windows (PowerShell):
-
-```powershell
-cd backend
-npm ci
-npm run db:migrate
-npm run db:seed:campus
-cd ..\web
-npm ci
-```
-
-`npm run db:seed:campus` populates your local `_dev` database with sample accounts, offices, subjects, and student clearance requests. All seeded demo accounts use the password `test123` (`SEED_PASSWORD` in `backend/.env`).
-
-## Running the App
-
-Linux / macOS (starts both the backend and the web frontend from the repo root):
-
-```bash
-./scripts/dev-up.sh
-```
-
-**Windows (PowerShell):** `./scripts/dev-up.sh` is a bash script (works in Git Bash or WSL, not PowerShell). In PowerShell, start the backend and web frontend in two separate terminals from the repo root:
-
-Terminal 1 (backend):
-
-```powershell
-cd backend
-npm start
-```
-
-Terminal 2 (web):
-
-```powershell
-cd web
-npm run dev
-```
-
-Once running, open:
-
-- Web portal: `http://127.0.0.1:5173`
-- Backend API: `http://127.0.0.1:3000`
-
-After `npm ci` finishes, everything runs offline on your machine, including local SVG QR code generation. You can also run `./scripts/smoke-test.sh` in another terminal to verify that the API and web portal respond for all roles.
+On future runs, it skips setup prompts and starts immediately. After the first install finishes, everything runs offline on your machine, including local SVG QR code generation.
 
 ## Demo Accounts
 
@@ -100,6 +47,20 @@ All seeded accounts use the password `test123`:
 | `admin` | System administrator | Users, catalogs, templates, assignments, CSV tools, audit log |
 
 The seed also creates `student2`, `student3`, and additional office and instructor accounts if you want to test larger queues.
+
+## Testing with the Android App (Phone on Wi-Fi or USB)
+
+1. Install [`app-debug.apk`](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.8.0/app-debug.apk) on your Android phone.
+2. **Over Wi-Fi (easiest, no cable or `adb`):**
+   - Answer **`y`** when the starter asks *"Allow Android phone on the same Wi-Fi to connect?"* (or set `HOST=0.0.0.0` and `ALLOW_LAN=YES` in `backend/.env` and restart).
+   - Connect your phone and PC to the same Wi-Fi network.
+   - Open the CDCMS app, tap **`Change server`**, and enter the **Wi-Fi IP** printed by `start-windows.bat` / `start-linux.sh` (for example `192.168.1.10`) — or let auto-discovery find it.
+   - **If your phone cannot connect (Firewall):**
+     - **Windows:** When Windows Security pops up, tick **Private networks** and click **Allow**. If you missed the prompt, right-click `scripts\allow-lan-windows.bat` and choose **Run as administrator**.
+     - **Ubuntu / Debian Linux (UFW):** Run `sudo ufw allow 3000/tcp && sudo ufw allow 5173/tcp && sudo ufw allow 41234/udp`.
+3. **Over USB (no Wi-Fi needed):**
+   - Plug in your phone with USB Debugging enabled and run `adb reverse tcp:3000 tcp:3000` (`./start-linux.sh` runs this automatically if `adb` detects your device).
+   - In the app, tap **`Change server`**, choose **`Local / USB`** (or enter `127.0.0.1`), and sign in.
 
 ## How to Use It (Walkthrough by Role)
 
@@ -132,11 +93,19 @@ Each clearance card includes a verification code (such as `CDCMS-1-...`) and a Q
 
 Opening `http://127.0.0.1:5173/?verify=<code>` calls `GET /api/verify/<code>`, checks the HMAC signature against the live database record, and displays the student's current completion status and sign-offs. When `ALLOW_LAN=YES`, the backend embeds your PC's private LAN IP (or `PUBLIC_WEB_URL`) in QR URLs so phones on the same Wi-Fi can open them.
 
-## Using the Android App
+## Manual Setup (Optional / Advanced)
 
-1. Install `app-debug.apk` on your phone (or build it from `android/`).
-2. Over USB with no Wi-Fi: plug in your phone with USB debugging enabled and run `adb reverse tcp:3000 tcp:3000` (`./scripts/dev-up.sh` runs this automatically if `adb` detects your device). On the login screen, tap `Change server`, enter `127.0.0.1` (or tap `Local / USB`), and sign in.
-3. Over Wi-Fi: set `HOST=0.0.0.0` and `ALLOW_LAN=YES` in `backend/.env` and restart the backend. On the login screen, tap `Change server` and enter your PC's local IP address (for example `192.168.1.10`, which `dev-up.sh` prints on startup). On Windows over Wi-Fi, allow Node.js through Windows Defender Firewall if prompted.
+If you prefer setting up manually instead of using `start-windows.bat` or `./start-linux.sh`:
+
+1. Create a local PostgreSQL database named `cdcms_dev` via pgAdmin 4 or `psql`.
+2. Copy `backend/.env.example` to `backend/.env` and update `DATABASE_URL` with your PostgreSQL username and password.
+3. Install dependencies, migrate, and seed:
+```bash
+(cd backend && npm ci && npm run db:migrate && npm run db:seed:campus)
+(cd web && npm ci)
+```
+4. Start the backend (`cd backend && npm start`) and web portal (`cd web && npm run dev`) in separate terminals.
+5. You can also run `./scripts/smoke-test.sh` on Linux/macOS to verify the API and web portal across all roles.
 
 ## Useful Demo Commands
 
@@ -151,6 +120,7 @@ cd backend && npm test                              # run backend unit tests
 
 ## Project Folders
 
+- [`start-windows.bat`](start-windows.bat) / [`start-linux.sh`](start-linux.sh): One-click/one-command setup and launchers for Windows and Linux.
 - [`docs/DATABASE.md`](docs/DATABASE.md): `backend/src/db/` module layout, PostgreSQL schema, ER diagram, indexes, and inspection queries.
 - [`docs/BACKEND.md`](docs/BACKEND.md): Backend modules, routes, QR origin logic, and UDP discovery.
 - [`docs/WEB.md`](docs/WEB.md): React portal files and QR pass/lookup flow.
@@ -158,4 +128,4 @@ cd backend && npm test                              # run backend unit tests
 - [`backend/README.md`](backend/README.md): Node.js and Express API, PostgreSQL migrations, seeds, and tests.
 - [`web/README.md`](web/README.md): React and Vite web portal.
 - [`android/README.md`](android/README.md): Android Java app and Gradle build instructions.
-- [`scripts/`](scripts/): `dev-up.sh` and `smoke-test.sh` helper scripts.
+- [`scripts/`](scripts/): `bootstrap.mjs`, `dev-up.sh`, `smoke-test.sh`, and `allow-lan-windows.bat`.

@@ -1,0 +1,132 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import readline from 'node:readline/promises';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const backendDir = path.join(root, 'backend');
+const webDir = path.join(root, 'web');
+const envPath = path.join(backendDir, '.env');
+const envExamplePath = path.join(backendDir, '.env.example');
+const isWin = process.platform === 'win32';
+
+function runNpm(args, cwd) {
+  const res = spawnSync(isWin ? 'npm.cmd' : 'npm', args, {
+    cwd,
+    stdio: 'inherit',
+    shell: isWin
+  });
+  if (res.status !== 0) process.exit(res.status ?? 1);
+}
+
+function getLanIp() {
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const addr of list ?? []) {
+      if (addr.family === 'IPv4' && !addr.internal && /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(addr.address)) {
+        return addr.address;
+      }
+    }
+  }
+  return null;
+}
+
+function parseEnv(text) {
+  const out = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m) out[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+  }
+  return out;
+}
+
+if (!fs.existsSync(envPath)) {
+  fs.copyFileSync(envExamplePath, envPath);
+  console.log('Created backend/.env from backend/.env.example');
+}
+
+let envText = fs.readFileSync(envPath, 'utf8');
+const initialEnv = parseEnv(envText);
+if (!initialEnv.DATABASE_URL || initialEnv.DATABASE_URL.includes('CHANGE_THIS_LOCAL_PASSWORD')) {
+  console.log('\n=== First-Time Setup ===');
+  console.log('Enter the local PostgreSQL account you created when installing PostgreSQL.\n');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const pgUser = (await rl.question('PostgreSQL username [postgres]: ')).trim() || 'postgres';
+  const pgPass = (await rl.question('PostgreSQL password: ')).trim();
+  const dbName = (await rl.question('Database name (must end in _dev) [cdcms_dev]: ')).trim() || 'cdcms_dev';
+  const lanAns = (await rl.question('Allow Android phone on the same Wi-Fi to connect? (y/N): ')).trim().toLowerCase();
+  rl.close();
+
+  if (!/^[a-zA-Z0-9_]+_dev$/.test(dbName)) {
+    console.error('Database name must use letters/numbers/underscores and end in _dev (e.g., cdcms_dev).');
+    process.exit(1);
+  }
+  const creds = pgPass ? `${encodeURIComponent(pgUser)}:${encodeURIComponent(pgPass)}` : encodeURIComponent(pgUser);
+  const dbUrl = `postgres://${creds}@127.0.0.1:5432/${dbName}`;
+  envText = envText.replace(/^DATABASE_URL=.*$/m, `DATABASE_URL=${dbUrl}`);
+  if (lanAns === 'y' || lanAns === 'yes') {
+    envText = envText.replace(/^HOST=.*$/m, 'HOST=0.0.0.0').replace(/^ALLOW_LAN=.*$/m, 'ALLOW_LAN=YES');
+  }
+  fs.writeFileSync(envPath, envText);
+  console.log('Saved backend/.env\n');
+}
+
+if (!fs.existsSync(path.join(backendDir, 'node_modules'))) {
+  console.log('Installing backend dependencies...');
+  runNpm(['ci'], backendDir);
+}
+if (!fs.existsSync(path.join(webDir, 'node_modules'))) {
+  console.log('Installing web dependencies...');
+  runNpm(['ci'], webDir);
+}
+
+const env = parseEnv(fs.readFileSync(envPath, 'utf8'));
+const targetUrl = new URL(env.DATABASE_URL);
+const dbName = targetUrl.pathname.replace(/^\//, '');
+const { Client } = createRequire(path.join(backendDir, 'package.json'))('pg');
+
+async function ensureDatabase() {
+  const client = new Client({ connectionString: env.DATABASE_URL });
+  try {
+    await client.connect();
+    await client.end();
+  } catch (err) {
+    if (err.code === '3D000' && /^[a-zA-Z0-9_]+$/.test(dbName)) {
+      console.log(`Database "${dbName}" does not exist yet — creating it automatically...`);
+      const adminUrl = new URL(env.DATABASE_URL);
+      adminUrl.pathname = '/postgres';
+      const admin = new Client({ connectionString: adminUrl.toString() });
+      await admin.connect();
+      await admin.query(`CREATE DATABASE "${dbName}"`);
+      await admin.end();
+    } else {
+      console.error('\nCould not connect to PostgreSQL:', err.message);
+      console.error('Check that PostgreSQL is running and DATABASE_URL in backend/.env has the right username/password.');
+      process.exit(1);
+    }
+  }
+}
+
+await ensureDatabase();
+runNpm(['run', 'db:migrate'], backendDir);
+
+const checkClient = new Client({ connectionString: env.DATABASE_URL });
+await checkClient.connect();
+const { rows } = await checkClient.query('SELECT COUNT(*)::int AS cnt FROM user_accounts');
+await checkClient.end();
+
+if (rows[0].cnt === 0) {
+  console.log('Loading sample campus demo data...');
+  runNpm(['run', 'db:seed:campus'], backendDir);
+}
+
+const lanIp = getLanIp();
+console.log('\nReady!');
+console.log('  Web portal : http://127.0.0.1:5173');
+console.log('  API server : http://127.0.0.1:3000');
+if (lanIp) {
+  console.log(`  Wi-Fi IP   : ${lanIp}  ${env.ALLOW_LAN === 'YES' ? '(LAN enabled for Android)' : '(set HOST=0.0.0.0 & ALLOW_LAN=YES in backend/.env for Wi-Fi)'}`);
+}
+console.log('  Demo users : student1 | librarian | instructor1 | adviser1 | admin  (password: test123)\n');
