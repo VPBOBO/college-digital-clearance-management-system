@@ -21,8 +21,8 @@ test('admin helpers validate input, diff fields, and normalize remark policies',
 });
 
 test('mapPgError and withTx map PostgreSQL codes to AppError', async () => {
-  assert.equal(mapPgError({ code: '23505' }).statusCode, 409);
-  assert.equal(mapPgError({ code: '23503' }).statusCode, 400);
+  assert.equal(mapPgError({ code: '23505' }).status, 409);
+  assert.equal(mapPgError({ code: '23503' }).status, 400);
   const fakePool = {
     async connect() {
       return { async query() { return { rows: [] }; }, release() {} };
@@ -30,6 +30,6 @@ test('mapPgError and withTx map PostgreSQL codes to AppError', async () => {
   };
   await assert.rejects(
     () => withTx(fakePool, async () => { throw { code: '23505' }; }),
-    (err) => err.statusCode === 409 && err.code === 'DUPLICATE_RECORD'
+    (err) => err.status === 409 && err.code === 'DUPLICATE_RECORD'
   );
 });
