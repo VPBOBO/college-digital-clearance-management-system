@@ -2,9 +2,20 @@
 
 ## Overview
 
-CDCMS uses PostgreSQL as its primary data store. The backend connects using `DATABASE_URL` in `backend/.env` via `backend/src/db.js`, and requires `ALLOW_DEV_DATABASE=YES` with a loopback `*_dev` database name when starting the API. Applying `npm run db:migrate` executes `backend/src/schema.sql` inside a single transaction (`backend/src/schema-runner.js`) after checking `ALLOW_DEV_MIGRATIONS=YES`.
+CDCMS uses PostgreSQL as its primary data store. Database code lives under `backend/src/db/`, with re-exports kept at `backend/src/db.js`, `backend/src/db/safety.js`, and `backend/src/schema-runner.js` for existing imports. The backend connects using `DATABASE_URL` in `backend/.env` and requires `ALLOW_DEV_DATABASE=YES` with a loopback `*_dev` database name. Running `npm run db:migrate` executes `backend/src/db/schema.sql` inside a single transaction after checking `ALLOW_DEV_MIGRATIONS=YES`.
 
 Unit tests run via `npm test` do not connect to PostgreSQL. Integration and acceptance test suites (`npm run test:td-r09`, `npm run test:admin`, `npm run test:instructor`, `npm run test:acceptance`) use `TEST_DATABASE_URL` in `backend/.env` pointing at a separate loopback `*_test` database with `ALLOW_TEST_DATABASE_RESET=YES`, and `npm run db:reset:test` drops and recreates the `public` schema in that test database.
+
+## Module Layout (`backend/src/db/`)
+
+| File | Responsibility |
+|---|---|
+| `index.js` | Barrel export (`pool`, `withTransaction`, `checkDatabaseConnection`, `parseDatabaseTarget`, `assertLocalDatabaseTarget`, `applySchemaTransactional`, `DEFAULT_SCHEMA_PATH`). |
+| `pool.js` | Shared `pg.Pool` configured from `DATABASE_URL` (`DB_POOL_MAX` defaults to `10`, idle timeout `30s`, connect timeout `5s`). |
+| `transaction.js` | `withTransaction(poolOrClient, fn)` commit/rollback helper and `checkDatabaseConnection(poolOrClient)`. |
+| `safety.js` | `parseDatabaseTarget` and `assertLocalDatabaseTarget` checks for loopback hosts, `_dev`/`_test` suffixes, and env flags. |
+| `schema-runner.js` | `applySchemaTransactional` runs `backend/src/db/schema.sql` in one transaction and sanitizes errors. |
+| `schema.sql` | Full PostgreSQL schema: 23 tables, indexes, snapshot validation, and append-only triggers. |
 
 ## Entity-Relationship Diagram
 
@@ -218,7 +229,7 @@ erDiagram
 | `programs` | Degree programs (`BSIT`, `BSCS`) optionally linked to a department. | PK: `id`; FK: `department_id` -> `departments(id)`; Unique: `code` |
 | `offices` | Campus offices and student organizations that sign off on clearance items (`LIB`, `REG`, `CASH`, etc.). | PK: `id`; Unique: `code` |
 | `office_staff_assignments` | Maps staff user accounts to the offices whose queues they can process. | PK: `id`; FK: `user_id` -> `user_accounts(id)`, `office_id` -> `offices(id)`; Unique: `(user_id, office_id)` |
-| `student_profiles` | Student academic metadata linked 1-to-1 with a login account. | PK: `id`; FK: `user_id` -> `user_accounts(id)`, `program_id` -> `programs(id)`, `classification_id` -> `student_classifications(id)`; Unique: `user_id`, `student_number` |
+| `student_profiles` | Student academic metadata linked 1-to-1 with a login account (includes optional `year_level` and `contact_number`). | PK: `id`; FK: `user_id` -> `user_accounts(id)`, `program_id` -> `programs(id)`, `classification_id` -> `student_classifications(id)`; Unique: `user_id`, `student_number` |
 | `requirement_definitions` | Reusable office clearance items with instructions and an owning office. | PK: `id`; FK: `office_id` -> `offices(id)`; Unique: `code` |
 | `clearance_templates` | Named clearance form templates scoped to one academic period. | PK: `id`; FK: `academic_period_id` -> `academic_periods(id)`; Unique: `code` |
 | `template_requirements` | Links requirement definitions to a template with mandatory flag, reject-remark policy, and optional program filter. | PK: `id`; FK: `template_id` -> `clearance_templates(id)`, `requirement_definition_id` -> `requirement_definitions(id)`, `applicable_program_id` -> `programs(id)`; Unique: `(template_id, requirement_definition_id)` |
@@ -230,6 +241,21 @@ erDiagram
 | `instructor_processing_history_events` | Append-only decision trail for instructor/adviser requirement status changes and remarks. | PK: `id`; FK: `instructor_record_id` -> `instructor_clearance_records(id)`, `actor_user_id` -> `user_accounts(id)` |
 | `admin_audit_events` | Append-only log of admin configuration and clearance assignment actions (`CREATE`, `UPDATE`, `DEACTIVATE`, `ASSIGN_CLEARANCE`). | PK: `id`; FK: `actor_user_id` -> `user_accounts(id)` |
 | `app_sessions` | Active cookie session store holding SHA-256 token hashes and expiration timestamps. | PK: `token_hash`; FK: `user_id` -> `user_accounts(id)` (`ON DELETE CASCADE`) |
+
+## Indexes
+
+All indexes in `backend/src/db/schema.sql` use `CREATE INDEX IF NOT EXISTS`:
+
+- `idx_user_role_assignments_user_active` on `user_role_assignments(user_id, is_active)`
+- `idx_office_staff_user_active` on `office_staff_assignments(user_id, is_active)`
+- `idx_clearance_requests_period` on `clearance_requests(academic_period_id)`
+- `idx_clearance_records_office_status` on `clearance_requirement_records(office_id, status)`
+- `idx_processing_history_record_created` on `processing_history_events(requirement_record_id, created_at DESC)`
+- `idx_instructor_assignments_student_period` and `idx_instructor_assignments_instructor` on `instructor_student_assignments`
+- `idx_instructor_records_instructor_status` and `idx_instructor_records_request` on `instructor_clearance_records`
+- `idx_instructor_history_record_created` on `instructor_processing_history_events`
+- `idx_admin_audit_events_created` on `admin_audit_events(created_at DESC, id DESC)`
+- `idx_app_sessions_expiry` on `app_sessions(expires_at)`
 
 ## How Clearance Tracking Works in the Schema
 
@@ -245,8 +271,8 @@ erDiagram
 - **Unique and `CHECK` constraints:** Unique constraints prevent duplicate accounts, student numbers, role/office assignments, template links, and duplicate `clearance_requests` per `(student_profile_id, template_id, academic_period_id)`. `CHECK` constraints enforce valid statuses (`'Pending'`, `'Approved'`, `'Rejected'`), remark length (`<= 1000` characters), `remark_required_on_reject` values (`'UNSPECIFIED'`, `'OPTIONAL'`, `'REQUIRED'`), admin audit actions (`'CREATE'`, `'UPDATE'`, `'DEACTIVATE'`, `'ASSIGN_CLEARANCE'`), and all-null or all-non-null applicability snapshot triples on `clearance_requirement_records`.
 - **Append-only triggers:** `BEFORE UPDATE OR DELETE` and `BEFORE TRUNCATE` triggers reject mutations (`ERRCODE '55000'`) on `processing_history_events`, `instructor_processing_history_events`, and `admin_audit_events`.
 - **Argon2id passwords and hashed session tokens:** `user_accounts.password_hash` stores salted Argon2id hashes (`memoryCost: 19456`, `timeCost: 2`, `parallelism: 1`). `app_sessions` stores SHA-256 digests (`token_hash`) of random 32-byte tokens, and expired rows are deleted during login and on a 15-minute background timer (`backend/src/server.js`).
-- **Snapshot validation in migrations:** `backend/src/schema.sql` validates and backfills snapshot columns on `clearance_requests` and `clearance_requirement_records` inside a transaction before enforcing `NOT NULL` and foreign-key/check constraints.
-- **Local database safety guards:** `backend/src/db-safety.js` refuses startup, migrations, seeds, and test resets unless the target host is loopback (`localhost`, `127.0.0.1`, `::1`), the database name ends in `_dev` (or `_test` for `TEST_DATABASE_URL`), and the matching opt-in flag (`ALLOW_DEV_DATABASE`, `ALLOW_DEV_MIGRATIONS`, `ALLOW_DEMO_SEED`, `ALLOW_TEST_DATABASE_RESET`) equals `YES`.
+- **Snapshot validation in migrations:** `backend/src/db/schema.sql` validates and backfills snapshot columns on `clearance_requests` and `clearance_requirement_records` inside a transaction before enforcing `NOT NULL` and foreign-key/check constraints.
+- **Local database safety guards:** `backend/src/db/safety.js` refuses startup, migrations, seeds, and test resets unless the target host is loopback (`localhost`, `127.0.0.1`, `::1`), the database name ends in `_dev` (or `_test` for `TEST_DATABASE_URL`), and the matching opt-in flag (`ALLOW_DEV_DATABASE`, `ALLOW_DEV_MIGRATIONS`, `ALLOW_DEMO_SEED`, `ALLOW_TEST_DATABASE_RESET`) equals `YES`.
 - **Live-row HMAC verification:** `GET /api/verify/:code` parses `CDCMS-<requestId>-<tag>`, fetches live rows from `clearance_requests`, `student_profiles`, `clearance_requirement_records`, and `instructor_clearance_records`, and checks the HMAC-SHA256 tag via `crypto.timingSafeEqual` against `requestId`, `studentNumber`, and `academicPeriod` (`backend/src/verification.js`).
 
 ## Inspecting the Database Locally

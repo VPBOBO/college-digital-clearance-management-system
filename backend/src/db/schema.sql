@@ -248,6 +248,8 @@ CREATE TABLE IF NOT EXISTS app_sessions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_app_sessions_expiry ON app_sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_user_role_assignments_user_active ON user_role_assignments(user_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_clearance_requests_period ON clearance_requests(academic_period_id);
 
 -- Upgrade-safe incremental columns
 ALTER TABLE programs

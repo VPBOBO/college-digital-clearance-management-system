@@ -1,6 +1,4 @@
-import { pool } from './db.js';
-import { assertLocalDatabaseTarget } from './db-safety.js';
-import { applySchemaTransactional } from './schema-runner.js';
+import { pool, assertLocalDatabaseTarget, applySchemaTransactional } from './db/index.js';
 import { sanitizeDatabaseError } from './safe-diagnostics.js';
 
 let stage = 'database safety check';

@@ -1,8 +1,7 @@
 import dgram from 'node:dgram';
-import { pool } from './db.js';
+import { pool, assertLocalDatabaseTarget } from './db/index.js';
 import { createApp } from './app.js';
 import { purgeExpiredSessions } from './auth.js';
-import { assertLocalDatabaseTarget } from './db-safety.js';
 
 assertLocalDatabaseTarget(process.env.DATABASE_URL, {
   requiredSuffix: '_dev', confirmationName: 'ALLOW_DEV_DATABASE', confirmationValue: 'YES'
