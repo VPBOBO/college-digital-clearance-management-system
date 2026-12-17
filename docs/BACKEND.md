@@ -14,7 +14,8 @@ The backend (`backend/`) is a Node.js ES module API using Express 5 and PostgreS
 | `domain.js` | Clearance state rules (`Pending` -> `Approved`/`Rejected`, `Rejected` -> `Approved`) and mandatory completion checks. |
 | `verification.js` | Signs/parses `CDCMS-<requestId>-<10 hex chars>` codes, builds SVG QR markup via `qrcode`, and picks the public web origin for QR URLs. |
 | `assignment-service.js` | Creates clearance requests and snapshot records from templates and instructor assignments. |
-| `admin-routes.js`, `admin-service.js` | Admin routes and services for users, catalogs, templates, profiles, assignments, CSV import/export, and audit events. |
+| `admin/` | Modular admin services (`helpers.js`, `users.js`, `catalogs.js`, `templates.js`, `assignments.js`, `reports.js`, `imports.js`, `index.js`). |
+| `admin-routes.js`, `admin-service.js` | Admin Express router and compatibility re-export for `admin/index.js`. |
 | `instructor-routes.js` | Subject and class adviser queue, single decision, and bulk approval routes. |
 | `csv-import.js` | CSV parsing (UTF-8 BOM, quoted values, header aliases) and formula-safe CSV export. |
 | `errors.js`, `safe-diagnostics.js` | `AppError` class and database error sanitization so credentials and host details are never exposed. |
@@ -37,5 +38,5 @@ The backend (`backend/`) is a Node.js ES module API using Express 5 and PostgreS
 
 ## Tests
 
-- `npm test` runs 49 unit tests across 9 files (no PostgreSQL needed).
+- `npm test` runs 52 unit tests across 10 files (no PostgreSQL needed).
 - `npm run test:td-r09`, `npm run test:admin`, `npm run test:instructor`, and `npm run test:acceptance` run against `TEST_DATABASE_URL` (`*_test`).
