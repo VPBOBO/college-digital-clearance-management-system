@@ -1,9 +1,11 @@
 {
   "name": "cdcms-staff-web",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22 <27" },
+  "engines": {
+    "node": ">=22 <27"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

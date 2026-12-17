@@ -1,6 +1,6 @@
 {
   "name": "cdcms-backend",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "CDCMS first-slice API and PostgreSQL services",

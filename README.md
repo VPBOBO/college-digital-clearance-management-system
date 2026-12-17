@@ -4,12 +4,10 @@ CDCMS is a local web and Android prototype for college student clearance using s
 
 ## Download (Android APK)
 
-You can download the prebuilt `app-debug.apk` from the `v0.7.1` GitHub Release:
+You can download the prebuilt `app-debug.apk` from the `v0.8.0` GitHub Release:
 
-- [v0.7.1 Release page](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/tag/v0.7.1)
-- [Direct download: `app-debug.apk`](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.7.1/app-debug.apk)
-
-Note: The `v0.7.1` APK predates the Student QR Pass and in-app QR scanner on `main`. Build from `android/` (`./gradlew assembleDebug`) to test those on a phone.
+- [v0.8.0 Release page](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/tag/v0.8.0)
+- [Direct download: `app-debug.apk`](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.8.0/app-debug.apk)
 
 ## Requirements
 
