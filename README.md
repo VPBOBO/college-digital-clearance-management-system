@@ -4,10 +4,10 @@ CDCMS is a local web and Android prototype for college student clearance using s
 
 ## Download (Android APK)
 
-You do **not** need Android Studio or `adb` to test the mobile app. Download the prebuilt `app-debug.apk` from the `v0.8.0` GitHub Release straight to your phone:
+You do **not** need Android Studio or `adb` to test the mobile app. Download the prebuilt `app-debug.apk` from the `v0.8.1` GitHub Release straight to your phone:
 
-- [v0.8.0 Release page](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/tag/v0.8.0)
-- [Direct download: `app-debug.apk`](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.8.0/app-debug.apk)
+- [v0.8.1 Release page](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/tag/v0.8.1)
+- [Direct download: `app-debug.apk`](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.8.1/app-debug.apk)
 
 ## Quick Start (Windows & Linux — Recommended)
 
@@ -50,7 +50,7 @@ The seed also creates `student2`, `student3`, and additional office and instruct
 
 ## Testing with the Android App (Phone on Wi-Fi or USB)
 
-1. Install [`app-debug.apk`](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.8.0/app-debug.apk) on your Android phone.
+1. Install [`app-debug.apk`](https://github.com/VPBOBO/college-digital-clearance-management-system/releases/download/v0.8.1/app-debug.apk) on your Android phone.
 2. **Over Wi-Fi (easiest, no cable or `adb`):**
    - Answer **`y`** when the starter asks *"Allow Android phone on the same Wi-Fi to connect?"* (or set `HOST=0.0.0.0` and `ALLOW_LAN=YES` in `backend/.env` and restart).
    - Connect your phone and PC to the same Wi-Fi network.

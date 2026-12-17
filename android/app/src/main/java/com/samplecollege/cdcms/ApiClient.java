@@ -9,13 +9,25 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
+import android.os.Build;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
+import java.net.Socket;
+import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.LinkedHashSet;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.net.URI;
 import java.net.ConnectException;
 import java.net.MalformedURLException;
@@ -64,16 +76,28 @@ public final class ApiClient {
     }
 
     public boolean ping(String candidateUrl) {
+        return ping(candidateUrl, 1800);
+    }
+
+    private boolean ping(String candidateUrl, int timeoutMs) {
         String target = normalizeUrl(candidateUrl);
         if (target.isEmpty()) return false;
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(target + "/api/health").openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(1800);
-            conn.setReadTimeout(1800);
+            conn.setConnectTimeout(timeoutMs);
+            conn.setReadTimeout(timeoutMs);
             int code = conn.getResponseCode();
-            return code >= 200 && code < 300;
+            if (code < 200 || code >= 300) return false;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null && sb.length() < 512) {
+                    sb.append(line);
+                }
+                return sb.toString().contains("cdcms-api");
+            }
         } catch (Exception ignored) {
             return false;
         } finally {
@@ -81,72 +105,185 @@ public final class ApiClient {
         }
     }
 
-    private String discoverLanServer() {
-        DatagramSocket socket = null;
-        try {
-            socket = new DatagramSocket();
-            socket.setBroadcast(true);
-            byte[] probe = "CDCMS_DISCOVER_V1".getBytes(StandardCharsets.UTF_8);
+    private static boolean isPrivateIpv4(String ip) {
+        if (ip == null) return false;
+        if (ip.startsWith("192.168.") || ip.startsWith("10.")) return true;
+        if (ip.startsWith("172.")) {
+            String[] parts = ip.split("\\.");
+            if (parts.length == 4) {
+                try {
+                    int second = Integer.parseInt(parts[1]);
+                    return second >= 16 && second <= 31;
+                } catch (NumberFormatException ignored) {}
+            }
+        }
+        return false;
+    }
 
-            try {
-                Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
-                while (ifaces != null && ifaces.hasMoreElements()) {
-                    NetworkInterface iface = ifaces.nextElement();
-                    if (!iface.isUp() || iface.isLoopback()) continue;
-                    for (InterfaceAddress addr : iface.getInterfaceAddresses()) {
-                        InetAddress broadcast = addr.getBroadcast();
-                        if (broadcast != null) {
-                            try {
-                                socket.send(new DatagramPacket(probe, probe.length, broadcast, 41234));
-                            } catch (Exception ignored) {}
+    private static boolean isProbablyEmulator() {
+        String fp = Build.FINGERPRINT != null ? Build.FINGERPRINT : "";
+        String model = Build.MODEL != null ? Build.MODEL : "";
+        String product = Build.PRODUCT != null ? Build.PRODUCT : "";
+        return fp.startsWith("generic") || fp.startsWith("unknown")
+            || model.contains("google_sdk") || model.contains("Emulator")
+            || model.contains("Android SDK built for x86")
+            || product.contains("sdk") || product.contains("emulator");
+    }
+
+    private List<InterfaceAddress> getLocalLanInterfaces() {
+        List<InterfaceAddress> wifiFirst = new ArrayList<>();
+        List<InterfaceAddress> others = new ArrayList<>();
+        try {
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            while (ifaces != null && ifaces.hasMoreElements()) {
+                NetworkInterface iface = ifaces.nextElement();
+                if (!iface.isUp() || iface.isLoopback()) continue;
+                String name = iface.getName() != null ? iface.getName().toLowerCase(Locale.US) : "";
+                for (InterfaceAddress addr : iface.getInterfaceAddresses()) {
+                    InetAddress ip = addr.getAddress();
+                    if (ip instanceof Inet4Address && isPrivateIpv4(ip.getHostAddress())) {
+                        if (name.startsWith("wlan") || name.startsWith("wifi") || name.startsWith("ap")) {
+                            wifiFirst.add(addr);
+                        } else {
+                            others.add(addr);
                         }
                     }
                 }
-            } catch (Exception ignored) {}
-
-            try {
-                socket.send(new DatagramPacket(probe, probe.length, InetAddress.getByName("255.255.255.255"), 41234));
-            } catch (Exception ignored) {}
-
-            byte[] buf = new byte[512];
-            long deadline = System.currentTimeMillis() + 1400;
-            while (System.currentTimeMillis() < deadline) {
-                socket.setSoTimeout((int) Math.max(100, deadline - System.currentTimeMillis()));
-                DatagramPacket reply = new DatagramPacket(buf, buf.length);
-                socket.receive(reply);
-                String body = new String(reply.getData(), 0, reply.getLength(), StandardCharsets.UTF_8).trim();
-                try {
-                    JSONObject json = new JSONObject(body);
-                    if ("cdcms".equals(json.optString("service"))) {
-                        int port = json.optInt("port", 3000);
-                        String ip = reply.getAddress() != null ? reply.getAddress().getHostAddress() : "";
-                        String candidate = normalizeUrl("http://" + ip + ":" + port);
-                        if (!candidate.isEmpty() && ping(candidate)) {
-                            return candidate;
-                        }
-                    }
-                } catch (Exception ignored) {}
             }
-        } catch (Exception ignored) {
-        } finally {
-            if (socket != null) socket.close();
+        } catch (Exception ignored) {}
+        wifiFirst.addAll(others);
+        return wifiFirst;
+    }
+
+    private String discoverLanServer(List<InterfaceAddress> lanAddrs) {
+        byte[] probe = "CDCMS_DISCOVER_V1".getBytes(StandardCharsets.UTF_8);
+        List<InterfaceAddress> targets = new ArrayList<>(lanAddrs);
+        if (targets.isEmpty()) targets.add(null);
+
+        for (InterfaceAddress local : targets) {
+            DatagramSocket socket = null;
+            try {
+                socket = (local != null)
+                    ? new DatagramSocket(new InetSocketAddress(local.getAddress(), 0))
+                    : new DatagramSocket();
+                socket.setBroadcast(true);
+
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    if (local != null && local.getBroadcast() != null) {
+                        try {
+                            socket.send(new DatagramPacket(probe, probe.length, local.getBroadcast(), 41234));
+                        } catch (Exception ignored) {}
+                    }
+                    try {
+                        socket.send(new DatagramPacket(probe, probe.length, InetAddress.getByName("255.255.255.255"), 41234));
+                    } catch (Exception ignored) {}
+
+                    byte[] buf = new byte[512];
+                    long deadline = System.currentTimeMillis() + 500;
+                    while (System.currentTimeMillis() < deadline) {
+                        try {
+                            socket.setSoTimeout((int) Math.max(80, deadline - System.currentTimeMillis()));
+                            DatagramPacket reply = new DatagramPacket(buf, buf.length);
+                            socket.receive(reply);
+                            String body = new String(reply.getData(), 0, reply.getLength(), StandardCharsets.UTF_8).trim();
+                            JSONObject json = new JSONObject(body);
+                            if ("cdcms".equals(json.optString("service"))) {
+                                int port = json.optInt("port", 3000);
+                                String ip = reply.getAddress() != null ? reply.getAddress().getHostAddress() : "";
+                                String candidate = normalizeUrl("http://" + ip + ":" + port);
+                                if (!candidate.isEmpty() && ping(candidate, 1000)) {
+                                    return candidate;
+                                }
+                            }
+                        } catch (SocketTimeoutException ignored) {
+                            break;
+                        } catch (Exception ignored) {}
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (socket != null) socket.close();
+            }
         }
         return null;
     }
 
+    private String scanLanSubnetForServer(List<InterfaceAddress> lanAddrs) {
+        if (lanAddrs.isEmpty()) return null;
+        String ownIp = lanAddrs.get(0).getAddress().getHostAddress();
+        if (ownIp == null) return null;
+        int lastDot = ownIp.lastIndexOf('.');
+        if (lastDot <= 0) return null;
+        String prefix = ownIp.substring(0, lastDot + 1);
+        int ownOctet = -1;
+        try { ownOctet = Integer.parseInt(ownIp.substring(lastDot + 1)); } catch (Exception ignored) {}
+
+        ExecutorService pool = Executors.newFixedThreadPool(32);
+        AtomicReference<String> found = new AtomicReference<>(null);
+        CountDownLatch done = new CountDownLatch(1);
+        int totalTasks = (ownOctet >= 1 && ownOctet <= 254) ? 253 : 254;
+        AtomicInteger remaining = new AtomicInteger(totalTasks);
+
+        for (int i = 1; i <= 254; i++) {
+            if (i == ownOctet) continue;
+            final String ip = prefix + i;
+            pool.execute(() -> {
+                try {
+                    if (found.get() != null) return;
+                    try (Socket s = new Socket()) {
+                        s.connect(new InetSocketAddress(ip, 3000), 260);
+                    } catch (Exception ignored) {
+                        return;
+                    }
+                    if (found.get() != null) return;
+                    String candidate = "http://" + ip + ":3000";
+                    if (ping(candidate, 900) && found.compareAndSet(null, candidate)) {
+                        done.countDown();
+                    }
+                } finally {
+                    if (remaining.decrementAndGet() == 0) {
+                        done.countDown();
+                    }
+                }
+            });
+        }
+
+        try {
+            done.await(3200, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        } finally {
+            pool.shutdownNow();
+            try { pool.awaitTermination(200, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+        }
+        return found.get();
+    }
+
     public String autoDetectServer(String preferredUrl) {
-        String[] candidates = { preferredUrl, "http://localhost:3000", "http://10.0.2.2:3000" };
-        for (String c : candidates) {
-            String norm = normalizeUrl(c);
-            if (!norm.isEmpty() && ping(norm)) {
+        LinkedHashSet<String> candidates = new LinkedHashSet<>();
+        String pref = normalizeUrl(preferredUrl);
+        if (!pref.isEmpty()) candidates.add(pref);
+        candidates.add("http://localhost:3000");
+        if (isProbablyEmulator()) {
+            candidates.add("http://10.0.2.2:3000");
+        }
+        for (String norm : candidates) {
+            int timeout = (norm.contains("localhost") || norm.contains("127.0.0.1")) ? 450 : 1200;
+            if (ping(norm, timeout)) {
                 this.baseUrl = norm;
                 return norm;
             }
         }
-        String discovered = discoverLanServer();
+        List<InterfaceAddress> lanAddrs = getLocalLanInterfaces();
+        String discovered = discoverLanServer(lanAddrs);
         if (discovered != null) {
             this.baseUrl = discovered;
             return discovered;
+        }
+        String scanned = scanLanSubnetForServer(lanAddrs);
+        if (scanned != null) {
+            this.baseUrl = scanned;
+            return scanned;
         }
         return null;
     }
