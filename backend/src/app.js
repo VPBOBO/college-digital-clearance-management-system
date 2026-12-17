@@ -36,6 +36,13 @@ function allowedOrigins() {
     .split(',').map((item) => item.trim()).filter(Boolean));
 }
 
+const PRIVATE_LAN_ORIGIN = /^http:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|[a-z0-9-]+\.local):(5173|4173)$/i;
+
+function isOriginAllowed(origin) {
+  if (allowedOrigins().has(origin)) return true;
+  return process.env.ALLOW_LAN === "YES" && PRIVATE_LAN_ORIGIN.test(origin);
+}
+
 export function createApp(pool) {
   const app = express();
   app.disable('x-powered-by');
@@ -46,7 +53,7 @@ export function createApp(pool) {
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin) {
-      if (!allowedOrigins().has(origin)) {
+      if (!isOriginAllowed(origin)) {
         return next(new AppError(403, 'ORIGIN_NOT_ALLOWED', 'This application origin is not allowed.'));
       }
       res.setHeader('Access-Control-Allow-Origin', origin);
