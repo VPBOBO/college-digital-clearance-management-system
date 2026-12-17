@@ -1,3 +1,4 @@
+import { extractVerifyCode, resolveStudentFromQr } from './qrScan.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import QuickRemarkChips from './QuickRemarkChips.jsx';
 import ReviewQueueToolbar, { filterReviewItems } from './ReviewQueueToolbar.jsx';
@@ -46,14 +47,14 @@ function Login({ onLogin, onOpenVerify }) {
   </main>;
 }
 
-function VerificationPage({ initialCode, onBack }) {
+function VerificationPage({ initialCode, onBack, onSignInToReview, isAuthenticated }) {
   const [codeInput, setCodeInput] = useState(initialCode || '');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function lookup(code) {
-    const cleaned = (code || '').trim().toUpperCase();
+    const cleaned = extractVerifyCode(code) || (code || '').trim().toUpperCase();
     if (!cleaned) return;
     setBusy(true); setError(''); setResult(null);
     try {
@@ -78,7 +79,14 @@ function VerificationPage({ initialCode, onBack }) {
   return <>
     <header className="topbar">
       <div className="brand"><span className="brand-mark small">C</span><div><b>CDCMS</b><small>Clearance Verification</small></div></div>
-      <div className="user-area"><button className="quiet" onClick={onBack}>Back to Portal</button></div>
+      <div className="user-area">
+        {!isAuthenticated && onSignInToReview && (
+          <button className="secondary compact" onClick={() => onSignInToReview(codeInput || initialCode || '')}>
+            Reviewer Sign In
+          </button>
+        )}
+        <button className="quiet" onClick={onBack}>{isAuthenticated ? 'Back to Portal' : 'Sign In'}</button>
+      </div>
     </header>
     <main className="page-wrap">
       <div className="page-heading">
@@ -93,7 +101,7 @@ function VerificationPage({ initialCode, onBack }) {
         <input
           value={codeInput}
           onChange={e => setCodeInput(e.target.value)}
-          placeholder="e.g. CDCMS-1-A1B2C3D4E5"
+          placeholder="e.g. CDCMS-1-A1B2C3D4E5 or scanned QR link"
           aria-label="Verification code"
           required
         />
@@ -113,6 +121,14 @@ function VerificationPage({ initialCode, onBack }) {
             {result.completion.displayLabel}
           </span>
         </div>
+        {!isAuthenticated && onSignInToReview && (
+          <div className="qr-callout no-print">
+            <span>Are you a Librarian, Instructor, Adviser, Office Staff, or Admin?</span>
+            <button type="button" className="primary compact" onClick={() => onSignInToReview(result.verificationCode)}>
+              Sign in to review this student
+            </button>
+          </div>
+        )}
 
         <dl className="student-form-meta">
           <div><dt>Student Name</dt><dd>{result.student?.fullName || '—'}</dd></div>
@@ -223,9 +239,40 @@ function ReviewItem({ item, onDecision, busy, selectable, selected, onToggleSele
   </article>;
 }
 
-function StaffDashboard({ user }) {
-  const [filter, setFilter] = useState('Pending');
-  const [search, setSearch] = useState('');
+function StaffDashboard({ user, scannedStudent, onClearScan, onScanResolved, onOpenVerify }) {
+  const [filter, setFilter] = useState(scannedStudent ? 'All' : 'Pending');
+  const [search, setSearch] = useState(scannedStudent?.student?.studentNumber || '');
+  const [scanError, setScanError] = useState('');
+
+  useEffect(() => {
+    if (scannedStudent?.student?.studentNumber) {
+      setFilter('All');
+      setRequirementCode('');
+      setProgramName('');
+      setSearch(scannedStudent.student.studentNumber);
+      setScanError('');
+    }
+  }, [scannedStudent]);
+
+  async function handleSearchChange(val) {
+    setSearch(val);
+    setScanError('');
+    const code = extractVerifyCode(val);
+    if (!code) return;
+    try {
+      const resolved = await resolveStudentFromQr(code);
+      if (resolved?.student?.studentNumber) {
+        onScanResolved?.(resolved);
+        setFilter('All');
+        setRequirementCode('');
+        setProgramName('');
+        setSearch(resolved.student.studentNumber);
+        setMessage(`Matched student from QR: ${resolved.student.fullName} (${resolved.student.studentNumber}).`);
+      }
+    } catch (e) {
+      setScanError(e.message || 'QR code was not recognized.');
+    }
+  }
   const [requirementCode, setRequirementCode] = useState('');
   const [programName, setProgramName] = useState('');
   const [items, setItems] = useState([]);
@@ -325,7 +372,7 @@ function StaffDashboard({ user }) {
         onStatusChange={setFilter}
         statusAllLabel="All Requirements"
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={handleSearchChange}
         requirementCode={requirementCode}
         onRequirementChange={setRequirementCode}
         programName={programName}
@@ -333,6 +380,20 @@ function StaffDashboard({ user }) {
         onRefresh={load}
         busy={busy}
       />
+      {scannedStudent?.student && (
+        <div className="qr-match-banner">
+          <div>
+            <span className="eyebrow">QR PASS MATCHED · {scannedStudent.verificationCode}</span>
+            <b>{scannedStudent.student.fullName}</b>{' '}
+            <span className="muted">({scannedStudent.student.studentNumber} · {[scannedStudent.student.programCode || scannedStudent.student.programName, scannedStudent.student.yearLevel].filter(Boolean).join(' · ')})</span>
+          </div>
+          <div className="button-row">
+            {onOpenVerify && <button type="button" className="secondary compact" onClick={() => onOpenVerify(scannedStudent.verificationCode)}>View full slip</button>}
+            <button type="button" className="secondary compact" onClick={() => { onClearScan?.(); setSearch(''); setFilter('Pending'); setMessage(''); }}>Clear QR match</button>
+          </div>
+        </div>
+      )}
+      {scanError && <div className="notice error">{scanError}</div>}
       {hasNarrowFilter && <p className="queue-match-note">Showing {filteredItems.length} of {items.length} {filterLabel} items.</p>}
       {selectableItems.length > 0 && <div className="bulk-bar">
         <label className="check-inline">
@@ -399,6 +460,14 @@ function StudentRequirementRow({ item }) {
 function StudentRequestCard({ request }) {
   const [filter, setFilter] = useState('All');
   const [pendingPrint, setPendingPrint] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+
+  useEffect(() => {
+    if (!showQrModal) return;
+    function onKeyDown(e) { if (e.key === 'Escape') setShowQrModal(false); }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showQrModal]);
 
   useEffect(() => {
     if (pendingPrint && filter === 'All') {
@@ -470,6 +539,7 @@ function StudentRequestCard({ request }) {
     <div className="request-heading">
       <div><span className="eyebrow">{request.academicPeriod}</span><h2>Clearance #{request.requestId}</h2></div>
       <div className="request-actions">
+        {qrSrc && <button type="button" className="primary no-print" onClick={() => setShowQrModal(true)}>Show QR Pass</button>}
         <button type="button" className="secondary no-print" onClick={handlePrint}>Print form</button>
         <span className={`status ${request.completion.isComplete?'approved':(request.completion.mandatoryRejected>0?'rejected':'pending')}`}>{request.completion.displayLabel}</span>
       </div>
@@ -551,6 +621,27 @@ function StudentRequestCard({ request }) {
         </a>
       </div>
     </footer>}
+    {showQrModal && request.verification && (
+      <div className="qr-modal-backdrop no-print" role="dialog" aria-modal="true" aria-label="Student Clearance QR Pass" onClick={() => setShowQrModal(false)}>
+        <div className="qr-modal-card" onClick={e => e.stopPropagation()}>
+          <span className="eyebrow">STUDENT CLEARANCE QR PASS</span>
+          <h2>{request.student?.fullName || `Clearance #${request.requestId}`}</h2>
+          <p className="muted small-text" style={{ margin: '2px 0 12px' }}>
+            {[request.student?.studentNumber, request.student?.programCode || request.student?.programName, request.student?.yearLevel].filter(Boolean).join(' · ')}
+          </p>
+          {qrSrc && (
+            <div className="qr-modal-frame">
+              <img src={qrSrc} alt={`QR Pass for ${request.verification.code}`} />
+            </div>
+          )}
+          <code className="qr-modal-code">{request.verification.code}</code>
+          <p className="muted small-text" style={{ margin: '10px 0 16px' }}>
+            Show this QR pass to your Librarian, Instructor, Adviser, Office Staff, or Admin to pull up your clearance instantly.
+          </p>
+          <button type="button" className="primary" style={{ width: '100%' }} onClick={() => setShowQrModal(false)}>Done</button>
+        </div>
+      </div>
+    )}
   </article>;
 }
 
@@ -576,40 +667,130 @@ function StudentDashboard({ user }) {
   </>;
 }
 
+function isReviewerUser(u) {
+  if (!u || !Array.isArray(u.roles)) return false;
+  return u.roles.includes('System Administrator')
+    || u.roles.includes('Administrative Office Personnel')
+    || u.roles.includes('Instructor / Faculty Member');
+}
+
 export default function App() {
-  const initialVerifyCode = useMemo(() => {
+  const initialVerifyParam = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('verify');
   }, []);
-  const [verifyMode, setVerifyMode] = useState(initialVerifyCode !== null);
-  const [user,setUser] = useState(null);
-  const [checking,setChecking] = useState(initialVerifyCode === null);
-  const [loadError,setLoadError] = useState('');
+  const [user, setUser] = useState(null);
+  const [checking, setChecking] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [manualVerifyCode, setManualVerifyCode] = useState(null);
+  const [pendingReviewerCode, setPendingReviewerCode] = useState(() => extractVerifyCode(initialVerifyParam || '') || '');
+  const [scannedStudent, setScannedStudent] = useState(null);
+  const [scanError, setScanError] = useState('');
 
-  async function loadUser() {
-    setChecking(true);
-    try { const result=await api('/api/me');setUser(result.user);setLoadError(''); }
-    catch(e){ if(e.status!==401) setLoadError(e.message); setUser(null); }
-    finally{setChecking(false);}
+  async function resolveForReviewer(code) {
+    const cleaned = extractVerifyCode(code);
+    if (!cleaned) return null;
+    try {
+      const resolved = await resolveStudentFromQr(cleaned);
+      setScannedStudent(resolved);
+      setScanError('');
+      window.history.replaceState({}, '', window.location.pathname);
+      return resolved;
+    } catch (e) {
+      setScanError(e.message || 'QR verification code was not recognized.');
+      return null;
+    }
   }
 
-  useEffect(()=>{
-    if (!verifyMode) loadUser();
-  },[verifyMode]);
+  async function loadUser(pendingCodeOverride) {
+    setChecking(true);
+    try {
+      const result = await api('/api/me');
+      const signedInUser = result.user;
+      setUser(signedInUser);
+      setLoadError('');
+      const codeToResolve = pendingCodeOverride ?? pendingReviewerCode;
+      if (codeToResolve && isReviewerUser(signedInUser)) {
+        setManualVerifyCode(null);
+        setPendingReviewerCode('');
+        await resolveForReviewer(codeToResolve);
+      } else if (initialVerifyParam !== null && !isReviewerUser(signedInUser) && manualVerifyCode === null) {
+        setManualVerifyCode(initialVerifyParam);
+      }
+    } catch (e) {
+      if (e.status !== 401) setLoadError(e.message);
+      setUser(null);
+      if (initialVerifyParam !== null && manualVerifyCode === null && pendingCodeOverride === undefined) {
+        setManualVerifyCode(initialVerifyParam);
+      }
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  useEffect(() => {
+    loadUser();
+  }, []);
 
   function exitVerifyMode() {
     window.history.replaceState({}, '', window.location.pathname);
-    setVerifyMode(false);
+    setManualVerifyCode(null);
   }
 
-  if (verifyMode) {
-    return <VerificationPage initialCode={initialVerifyCode || ''} onBack={exitVerifyMode} />;
+  function openVerify(code = '') {
+    setManualVerifyCode(code || '');
   }
-  if(checking) return <main className="loading">Connecting to CDCMS…</main>;
-  if(!user) return <><Login onLogin={loadUser} onOpenVerify={() => setVerifyMode(true)} />{loadError&&<div className="floating-error">{loadError}</div>}</>;
-  if(user.roles.includes('System Administrator')) return <AdminDashboard user={user} Header={Header} />;
-  if(user.roles.includes('Administrative Office Personnel')) return <StaffDashboard user={user}/>;
-  if(user.roles.includes('Instructor / Faculty Member')) return <InstructorDashboard user={user} Header={Header}/>;
-  if(user.roles.includes('Student')) return <StudentDashboard user={user}/>;
-  return <><Header user={user} onLogout={async()=>{await api('/api/auth/logout',{method:'POST'});window.location.reload();}}/><main className="page-wrap"><div className="notice">No workspace is assigned for your current role. Contact your system administrator.</div></main></>;
+
+  function clearScan() {
+    setScannedStudent(null);
+    setScanError('');
+    setPendingReviewerCode('');
+  }
+
+  function startReviewerSignIn(code) {
+    const cleaned = extractVerifyCode(code) || '';
+    if (cleaned) setPendingReviewerCode(cleaned);
+    setManualVerifyCode(null);
+  }
+
+  if (checking) return <main className="loading">Connecting to CDCMS…</main>;
+
+  if (manualVerifyCode !== null) {
+    return (
+      <VerificationPage
+        initialCode={manualVerifyCode}
+        isAuthenticated={Boolean(user)}
+        onBack={exitVerifyMode}
+        onSignInToReview={!user ? startReviewerSignIn : undefined}
+      />
+    );
+  }
+
+  if (!user) {
+    return (
+      <>
+        <Login onLogin={() => loadUser(pendingReviewerCode)} onOpenVerify={() => openVerify('')} />
+        {pendingReviewerCode && (
+          <div className="floating-info">Sign in as Staff, Instructor, Adviser, or Admin to open scanned student ({pendingReviewerCode}).</div>
+        )}
+        {loadError && <div className="floating-error">{loadError}</div>}
+      </>
+    );
+  }
+
+  const scanBannerError = scanError ? <div className="floating-error">{scanError}</div> : null;
+
+  if (user.roles.includes('System Administrator')) {
+    return <><AdminDashboard user={user} Header={Header} scannedStudent={scannedStudent} onClearScan={clearScan} onScanResolved={setScannedStudent} onOpenVerify={openVerify} />{scanBannerError}</>;
+  }
+  if (user.roles.includes('Administrative Office Personnel')) {
+    return <><StaffDashboard user={user} scannedStudent={scannedStudent} onClearScan={clearScan} onScanResolved={setScannedStudent} onOpenVerify={openVerify} />{scanBannerError}</>;
+  }
+  if (user.roles.includes('Instructor / Faculty Member')) {
+    return <><InstructorDashboard user={user} Header={Header} scannedStudent={scannedStudent} onClearScan={clearScan} onScanResolved={setScannedStudent} onOpenVerify={openVerify} />{scanBannerError}</>;
+  }
+  if (user.roles.includes('Student')) {
+    return <StudentDashboard user={user} />;
+  }
+  return <><Header user={user} onLogout={async () => { await api('/api/auth/logout', { method: 'POST' }); window.location.reload(); }} /><main className="page-wrap"><div className="notice">No workspace is assigned for your current role. Contact your system administrator.</div></main></>;
 }

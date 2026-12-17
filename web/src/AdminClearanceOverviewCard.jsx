@@ -1,10 +1,41 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { extractVerifyCode, resolveStudentFromQr } from './qrScan.js';
 
-export default function AdminClearanceOverviewCard({ data }) {
+export default function AdminClearanceOverviewCard({ data, scannedStudent, onClearScan, onScanResolved, onOpenVerify }) {
   const [periodFilter, setPeriodFilter] = useState('');
   const [programFilter, setProgramFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(scannedStudent?.student?.studentNumber || '');
+  const [scanError, setScanError] = useState('');
+
+  useEffect(() => {
+    if (scannedStudent?.student?.studentNumber) {
+      setPeriodFilter('');
+      setProgramFilter('');
+      setStatusFilter('');
+      setSearch(scannedStudent.student.studentNumber);
+      setScanError('');
+    }
+  }, [scannedStudent]);
+
+  async function handleSearchChange(val) {
+    setSearch(val);
+    setScanError('');
+    const code = extractVerifyCode(val);
+    if (!code) return;
+    try {
+      const resolved = await resolveStudentFromQr(code);
+      if (resolved?.student?.studentNumber) {
+        onScanResolved?.(resolved);
+        setPeriodFilter('');
+        setProgramFilter('');
+        setStatusFilter('');
+        setSearch(resolved.student.studentNumber);
+      }
+    } catch (e) {
+      setScanError(e.message || 'QR code was not recognized.');
+    }
+  }
 
   const filteredRequests = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -52,6 +83,21 @@ export default function AdminClearanceOverviewCard({ data }) {
         </div>
       </div>
 
+      {scannedStudent?.student && (
+        <div className="qr-match-banner">
+          <div>
+            <span className="eyebrow">QR PASS MATCHED · {scannedStudent.verificationCode}</span>
+            <b>{scannedStudent.student.fullName}</b>{' '}
+            <span className="muted">({scannedStudent.student.studentNumber} · {[scannedStudent.student.programCode || scannedStudent.student.programName, scannedStudent.student.yearLevel].filter(Boolean).join(' · ')})</span>
+          </div>
+          <div className="button-row">
+            {onOpenVerify && <button type="button" className="secondary compact" onClick={() => onOpenVerify(scannedStudent.verificationCode)}>View full slip</button>}
+            <button type="button" className="secondary compact" onClick={() => { onClearScan?.(); setSearch(''); }}>Clear QR match</button>
+          </div>
+        </div>
+      )}
+      {scanError && <div className="notice error" style={{ marginBottom: 12 }}>{scanError}</div>}
+
       <div className="inline-form" style={{ marginBottom: 12 }}>
         <select value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)} aria-label="Filter by academic period">
           <option value="">All academic periods</option>
@@ -71,9 +117,9 @@ export default function AdminClearanceOverviewCard({ data }) {
         </select>
         <input
           type="search"
-          placeholder="Search student name or ID…"
+          placeholder="Search student, ID, or scan QR code…"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => handleSearchChange(e.target.value)}
         />
       </div>
 

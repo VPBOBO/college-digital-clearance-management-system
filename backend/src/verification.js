@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import os from 'node:os';
 import QRCode from 'qrcode';
 
 function verificationSecret() {
@@ -46,22 +47,53 @@ export function verifyCodeMatches(rawCode, { requestId, studentNumber, academicP
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
+const LOOPBACK_HOSTS = new Set(['10.0.2.2', '127.0.0.1', 'localhost', '::1']);
+
+function detectLanIpv4() {
+  const ifaces = os.networkInterfaces();
+  const candidates = [];
+  for (const [name, list] of Object.entries(ifaces)) {
+    if (!list) continue;
+    for (const info of list) {
+      if (info.family !== 'IPv4' || info.internal) continue;
+      if (/^(docker|br-|veth|virbr|tun|tap|tailscale)/i.test(name)) continue;
+      candidates.push(info.address);
+    }
+  }
+  return candidates.find((ip) => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip))
+    ?? candidates[0]
+    ?? null;
+}
+
 export function resolvePublicWebOrigin(req) {
   if (process.env.PUBLIC_WEB_URL) {
     return process.env.PUBLIC_WEB_URL.replace(/\/+$/, '');
   }
+  let webPort = '5173';
   const origin = req?.headers?.origin;
   if (typeof origin === 'string' && /^https?:\/\//i.test(origin)) {
-    return origin.replace(/\/+$/, '');
+    try {
+      const parsed = new URL(origin);
+      if (parsed.port) webPort = parsed.port;
+      if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+        return origin.replace(/\/+$/, '');
+      }
+    } catch {
+      return origin.replace(/\/+$/, '');
+    }
   }
   const host = req?.headers?.host;
   if (typeof host === 'string' && host.trim()) {
     const hostname = host.split(':')[0].trim();
-    if (hostname && hostname !== '10.0.2.2' && hostname !== '127.0.0.1' && hostname !== 'localhost') {
-      return `http://${hostname}:5173`;
+    if (hostname && !LOOPBACK_HOSTS.has(hostname.toLowerCase())) {
+      return `http://${hostname}:${webPort}`;
     }
   }
-  return 'http://localhost:5173';
+  if (process.env.ALLOW_LAN === 'YES') {
+    const lanIp = detectLanIpv4();
+    if (lanIp) return `http://${lanIp}:${webPort}`;
+  }
+  return `http://localhost:${webPort}`;
 }
 
 export async function buildVerificationPayload({ requestId, studentNumber, academicPeriod, webOrigin }) {

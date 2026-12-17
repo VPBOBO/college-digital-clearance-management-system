@@ -1,7 +1,10 @@
 package com.samplecollege.cdcms;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -48,6 +51,7 @@ public class MainActivity extends Activity {
     private List<String> availableRoles = new ArrayList<>();
     private String activeRole;
     private String staffFilter = "Pending";
+    private JSONObject scannedStudent;
     private static final String PREFS = "cdcms_prefs";
     private static final String KEY_SERVER = "server_url";
     private TextView serverStatusView;
@@ -73,6 +77,7 @@ public class MainActivity extends Activity {
     private void showLogin(String initialNotice) {
         sessionGeneration++;
         isSigningIn = false;
+        scannedStudent = null;
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(UiKit.BG_PAGE);
@@ -390,14 +395,14 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                         setStatus("", false);
-                        StaffReviewView.render(this, workspaceBody, mode, filter, data, buildStaffActions(mode));
+                        StaffReviewView.render(this, workspaceBody, mode, filter, data, scannedStudent, buildStaffActions(mode));
                     });
                 } else if (ROLE_ADMIN.equals(role)) {
                     JSONObject summary = api.getAdminOverview();
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                         setStatus("", false);
-                        AdminOverviewView.render(this, workspaceBody, summary, api.getBaseUrl());
+                        AdminOverviewView.render(this, workspaceBody, summary, api.getBaseUrl(), scannedStudent, buildAdminActions());
                     });
                 }
             } catch (Exception e) {
@@ -426,7 +431,84 @@ public class MainActivity extends Activity {
             public void onBulkApprove(List<String> recordIds) {
                 submitBulkApprove(mode, recordIds);
             }
+
+            @Override
+            public void onScanQr() {
+                launchQrScanner();
+            }
+
+            @Override
+            public void onClearScannedStudent() {
+                scannedStudent = null;
+                staffFilter = "Pending";
+                loadActiveRoleData();
+            }
         };
+    }
+
+    private AdminOverviewView.Actions buildAdminActions() {
+        return new AdminOverviewView.Actions() {
+            @Override
+            public void onScanQr() {
+                launchQrScanner();
+            }
+
+            @Override
+            public void onClearScannedStudent() {
+                scannedStudent = null;
+                loadActiveRoleData();
+            }
+        };
+    }
+
+    private void launchQrScanner() {
+        IntentIntegrator integrator = new IntentIntegrator(this);
+        integrator.setDesiredBarcodeFormats(IntentIntegrator.QR_CODE);
+        integrator.setPrompt("Point camera at the student's CDCMS QR Pass");
+        integrator.setBeepEnabled(true);
+        integrator.setOrientationLocked(true);
+        integrator.setCaptureActivity(PortraitCaptureActivity.class);
+        integrator.initiateScan();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (result != null) {
+            if (result.getContents() != null) {
+                resolveScannedQr(result.getContents());
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private void resolveScannedQr(String rawQr) {
+        String code = ApiClient.extractVerifyCode(rawQr);
+        if (code == null) {
+            setStatus("Scanned QR is not a valid CDCMS student pass.", true);
+            return;
+        }
+        final int gen = ++sessionGeneration;
+        setStatus("Identifying student (" + code + ")…", false);
+        executor.execute(() -> {
+            try {
+                JSONObject verified = api.verifyClearanceCode(code);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
+                    scannedStudent = verified;
+                    if (ROLE_OFFICE.equals(activeRole) || ROLE_INSTRUCTOR.equals(activeRole)) {
+                        staffFilter = "All";
+                    }
+                    loadActiveRoleData();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || gen != sessionGeneration) return;
+                    setStatus("QR lookup failed: " + ApiClient.safeMessage(e), true);
+                });
+            }
+        });
     }
 
     private void submitStaffDecision(StaffReviewView.Mode mode, String recordId, String decision, String remark) {
@@ -439,7 +521,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                     setStatus("Decision saved: " + decision + ".", false);
-                    StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, buildStaffActions(mode));
+                    StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, scannedStudent, buildStaffActions(mode));
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -464,7 +546,7 @@ public class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed() || gen != sessionGeneration || currentUser == null) return;
                     String note = skipped > 0 ? " (" + skipped + " already approved)" : "";
                     setStatus("Bulk approved " + approved + " requirement" + (approved == 1 ? "" : "s") + note + ".", false);
-                    StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, buildStaffActions(mode));
+                    StaffReviewView.render(this, workspaceBody, mode, staffFilter, refreshed, scannedStudent, buildStaffActions(mode));
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {

@@ -190,3 +190,84 @@ button.compact{padding:7px 12px;font-size:12px;border-radius:8px;white-space:now
   color: #10243d;
   resize: vertical;
 }
+
+/* Role-Aware QR Student Pass & Match Banner */
+.qr-match-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  color: #172e49;
+}
+.qr-match-banner .eyebrow { display: block; margin-bottom: 2px; color: #173b65; }
+.qr-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f4f7fb;
+  border: 1px solid #dce5ed;
+  font-size: 13px;
+  color: #172e49;
+}
+.qr-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.qr-modal-card {
+  width: min(380px, 100%);
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 22px 20px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+}
+.qr-modal-card h2 { margin: 4px 0 2px; font-size: 20px; color: #172e49; }
+.qr-modal-frame {
+  display: inline-flex;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #dce5ed;
+  border-radius: 12px;
+  margin: 6px auto 12px;
+}
+.qr-modal-frame img { width: 220px; height: 220px; display: block; }
+.qr-modal-code {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #f4f7fb;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #173b65;
+}
+.floating-info {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  background: #173b65;
+  color: #ffffff;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  z-index: 900;
+  max-width: calc(100% - 32px);
+  text-align: center;
+}

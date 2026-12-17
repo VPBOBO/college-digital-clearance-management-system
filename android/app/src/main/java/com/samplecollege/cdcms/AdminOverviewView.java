@@ -22,9 +22,14 @@ import java.util.Locale;
  * and one-tap handoff to the responsive Web Portal for full catalog and user CRUD.
  */
 public final class AdminOverviewView {
+    public interface Actions {
+        void onScanQr();
+        void onClearScannedStudent();
+    }
+
     private AdminOverviewView() {}
 
-    public static void render(Context ctx, LinearLayout container, JSONObject summary, String apiBaseUrl) {
+    public static void render(Context ctx, LinearLayout container, JSONObject summary, String apiBaseUrl, JSONObject scannedStudent, Actions actions) {
         container.removeAllViews();
 
         JSONArray users = summary == null ? null : summary.optJSONArray("users");
@@ -50,6 +55,106 @@ public final class AdminOverviewView {
         row.addView(statCard(ctx, String.valueOf(userCount), "Accounts (" + activeUsers + " active)"), UiKit.weightSpaced(ctx, 0, 0, 6, 0, 1f));
         row.addView(statCard(ctx, String.valueOf(requestCount), "Clearance requests"), UiKit.weightSpaced(ctx, 6, 0, 0, 0, 1f));
         container.addView(row, UiKit.spaced(ctx, 0, 0, 0, 12));
+
+        // Student QR Pass lookup card
+        LinearLayout qrCard = UiKit.card(ctx);
+        LinearLayout qrHeader = new LinearLayout(ctx);
+        qrHeader.setOrientation(LinearLayout.HORIZONTAL);
+        qrHeader.setGravity(Gravity.CENTER_VERTICAL);
+        qrHeader.addView(UiKit.text(ctx, "Student QR Lookup", 16, true, UiKit.TEXT_DARK), UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
+        if (scannedStudent != null) {
+            Button clearQrBtn = UiKit.outlineChip(ctx, "Clear");
+            clearQrBtn.setOnClickListener(v -> actions.onClearScannedStudent());
+            qrHeader.addView(clearQrBtn);
+        }
+        qrCard.addView(qrHeader);
+        qrCard.addView(
+            UiKit.text(ctx, "Scan a student's clearance QR pass to inspect live clearance progress immediately.", 13, false, UiKit.TEXT_MUTED),
+            UiKit.spaced(ctx, 0, 4, 0, 10)
+        );
+        Button scanBtn = UiKit.button(ctx, scannedStudent == null ? "Scan Student QR Pass" : "Scan Another Student QR", UiKit.PRIMARY, 0xFFFFFFFF);
+        scanBtn.setOnClickListener(v -> actions.onScanQr());
+        qrCard.addView(scanBtn);
+
+        if (scannedStudent != null) {
+            JSONObject st = scannedStudent.optJSONObject("student");
+            JSONObject comp = scannedStudent.optJSONObject("completion");
+            String vCode = UiKit.optText(scannedStudent, "verificationCode");
+            String sName = st == null ? "" : UiKit.optText(st, "fullName");
+            String sNum = st == null ? "" : UiKit.optText(st, "studentNumber");
+            String sProg = st == null ? "" : UiKit.optText(st, "programCode", "programName");
+            String sYear = st == null ? "" : UiKit.optText(st, "yearLevel");
+            String period = UiKit.optText(scannedStudent, "academicPeriod");
+
+            LinearLayout resultBox = UiKit.callout(ctx, UiKit.BG_SUBTLE, UiKit.BORDER);
+            LinearLayout rHead = new LinearLayout(ctx);
+            rHead.setOrientation(LinearLayout.HORIZONTAL);
+            rHead.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout rInfo = new LinearLayout(ctx);
+            rInfo.setOrientation(LinearLayout.VERTICAL);
+            rInfo.addView(UiKit.text(ctx, sName.isEmpty() ? ("Clearance #" + scannedStudent.optString("requestId")) : sName, 15, true, UiKit.TEXT_DARK));
+            StringBuilder sMeta = new StringBuilder();
+            if (!sNum.isEmpty()) sMeta.append(sNum);
+            if (!sProg.isEmpty()) { if (sMeta.length() > 0) sMeta.append(" · "); sMeta.append(sProg); }
+            if (!sYear.isEmpty()) { if (sMeta.length() > 0) sMeta.append(" · "); sMeta.append(sYear); }
+            if (sMeta.length() > 0) {
+                rInfo.addView(UiKit.text(ctx, sMeta.toString(), 12, false, UiKit.TEXT_MUTED), UiKit.spaced(ctx, 0, 2, 0, 0));
+            }
+            rHead.addView(rInfo, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
+            if (comp != null) {
+                rHead.addView(UiKit.statusBadge(ctx, comp.optString("displayLabel", "In Progress")));
+            }
+            resultBox.addView(rHead);
+
+            if (comp != null) {
+                int appCount = comp.optInt("mandatoryApproved", 0);
+                int totCount = comp.optInt("mandatoryTotal", 0);
+                String progLine = appCount + " / " + totCount + " mandatory cleared"
+                    + (period.isEmpty() ? "" : (" · " + period));
+                resultBox.addView(UiKit.text(ctx, progLine, 12, true, UiKit.PRIMARY), UiKit.spaced(ctx, 0, 6, 0, 4));
+            }
+
+            JSONArray reqs = scannedStudent.optJSONArray("requirements");
+            if (reqs != null) {
+                for (int i = 0; i < reqs.length(); i++) {
+                    JSONObject item = reqs.optJSONObject(i);
+                    if (item == null) continue;
+                    resultBox.addView(UiKit.divider(ctx), UiKit.spaced(ctx, 0, 6, 0, 6));
+                    LinearLayout itemRow = new LinearLayout(ctx);
+                    itemRow.setOrientation(LinearLayout.HORIZONTAL);
+                    itemRow.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout itemLeft = new LinearLayout(ctx);
+                    itemLeft.setOrientation(LinearLayout.VERTICAL);
+                    String rTitle = UiKit.optText(item, "requirementName");
+                    String rCode = UiKit.optText(item, "requirementCode");
+                    String party = UiKit.optText(item, "responsibleParty");
+                    itemLeft.addView(UiKit.text(ctx, rTitle.isEmpty() ? rCode : rTitle, 13, true, UiKit.TEXT_DARK));
+                    String sub = rCode + (party.isEmpty() ? "" : (" · " + party));
+                    if (!sub.isEmpty()) {
+                        itemLeft.addView(UiKit.text(ctx, sub, 11, false, UiKit.TEXT_MUTED));
+                    }
+                    itemRow.addView(itemLeft, UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f));
+                    String stLabel = UiKit.optText(item, "status");
+                    itemRow.addView(UiKit.statusBadge(ctx, "Rejected".equalsIgnoreCase(stLabel) ? "Action Required" : stLabel));
+                    resultBox.addView(itemRow);
+                }
+            }
+
+            if (!vCode.isEmpty()) {
+                String verifyWebUrl = deriveWebUrl(apiBaseUrl) + "/?verify=" + Uri.encode(vCode);
+                Button openVerifyBtn = UiKit.button(ctx, "Open Student in Web Portal", UiKit.BG_CARD, UiKit.PRIMARY);
+                openVerifyBtn.setOnClickListener(v -> {
+                    try {
+                        ctx.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(verifyWebUrl)));
+                    } catch (Exception e) {
+                        Toast.makeText(ctx, "Could not open browser.", Toast.LENGTH_SHORT).show();
+                    }
+                });
+                resultBox.addView(openVerifyBtn, UiKit.spaced(ctx, 0, 10, 0, 0));
+            }
+            qrCard.addView(resultBox, UiKit.spaced(ctx, 0, 10, 0, 0));
+        }
+        container.addView(qrCard, UiKit.spaced(ctx, 0, 0, 0, 14));
 
         // Web portal handoff card (URL editor tucked behind Change URL toggle)
         LinearLayout portalCard = UiKit.card(ctx);

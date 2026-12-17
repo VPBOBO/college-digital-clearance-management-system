@@ -9,7 +9,13 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.util.Enumeration;
 import java.net.URI;
 import java.net.ConnectException;
 import java.net.MalformedURLException;
@@ -17,6 +23,8 @@ import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -42,6 +50,7 @@ public final class ApiClient {
             String host = u.getHost();
             if (host != null && u.getPort() == -1 && "http".equalsIgnoreCase(u.getScheme())) {
                 boolean isLocal = "localhost".equalsIgnoreCase(host)
+                    || host.toLowerCase(Locale.US).endsWith(".local")
                     || host.startsWith("127.") || host.startsWith("10.")
                     || host.startsWith("192.168.") || host.startsWith("172.");
                 if (isLocal) s = u.getScheme() + "://" + host + ":3000" + (u.getPath() == null ? "" : u.getPath());
@@ -72,6 +81,59 @@ public final class ApiClient {
         }
     }
 
+    private String discoverLanServer() {
+        DatagramSocket socket = null;
+        try {
+            socket = new DatagramSocket();
+            socket.setBroadcast(true);
+            byte[] probe = "CDCMS_DISCOVER_V1".getBytes(StandardCharsets.UTF_8);
+
+            try {
+                Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+                while (ifaces != null && ifaces.hasMoreElements()) {
+                    NetworkInterface iface = ifaces.nextElement();
+                    if (!iface.isUp() || iface.isLoopback()) continue;
+                    for (InterfaceAddress addr : iface.getInterfaceAddresses()) {
+                        InetAddress broadcast = addr.getBroadcast();
+                        if (broadcast != null) {
+                            try {
+                                socket.send(new DatagramPacket(probe, probe.length, broadcast, 41234));
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+
+            try {
+                socket.send(new DatagramPacket(probe, probe.length, InetAddress.getByName("255.255.255.255"), 41234));
+            } catch (Exception ignored) {}
+
+            byte[] buf = new byte[512];
+            long deadline = System.currentTimeMillis() + 1400;
+            while (System.currentTimeMillis() < deadline) {
+                socket.setSoTimeout((int) Math.max(100, deadline - System.currentTimeMillis()));
+                DatagramPacket reply = new DatagramPacket(buf, buf.length);
+                socket.receive(reply);
+                String body = new String(reply.getData(), 0, reply.getLength(), StandardCharsets.UTF_8).trim();
+                try {
+                    JSONObject json = new JSONObject(body);
+                    if ("cdcms".equals(json.optString("service"))) {
+                        int port = json.optInt("port", 3000);
+                        String ip = reply.getAddress() != null ? reply.getAddress().getHostAddress() : "";
+                        String candidate = normalizeUrl("http://" + ip + ":" + port);
+                        if (!candidate.isEmpty() && ping(candidate)) {
+                            return candidate;
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (socket != null) socket.close();
+        }
+        return null;
+    }
+
     public String autoDetectServer(String preferredUrl) {
         String[] candidates = { preferredUrl, "http://localhost:3000", "http://10.0.2.2:3000" };
         for (String c : candidates) {
@@ -80,6 +142,11 @@ public final class ApiClient {
                 this.baseUrl = norm;
                 return norm;
             }
+        }
+        String discovered = discoverLanServer();
+        if (discovered != null) {
+            this.baseUrl = discovered;
+            return discovered;
         }
         return null;
     }
@@ -137,6 +204,24 @@ public final class ApiClient {
         JSONObject body = new JSONObject();
         body.put("recordIds", arr);
         return request("POST", basePath + "/bulk-approve", body);
+    }
+
+    private static final Pattern VERIFY_CODE_PATTERN =
+        Pattern.compile("\\bCDCMS-(\\d+)-([A-Fa-f0-9]{10})\\b");
+
+    public static String extractVerifyCode(String raw) {
+        if (raw == null) return null;
+        Matcher m = VERIFY_CODE_PATTERN.matcher(raw.trim());
+        if (!m.find()) return null;
+        return "CDCMS-" + m.group(1) + "-" + m.group(2).toUpperCase(Locale.US);
+    }
+
+    public JSONObject verifyClearanceCode(String rawCode) throws Exception {
+        String code = extractVerifyCode(rawCode);
+        if (code == null) {
+            throw new Exception("QR code is not a valid CDCMS student pass.");
+        }
+        return request("GET", "/api/verify/" + URLEncoder.encode(code, "UTF-8"), null);
     }
 
     public JSONObject getAdminOverview() throws Exception {

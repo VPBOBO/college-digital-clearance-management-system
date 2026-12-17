@@ -7,8 +7,12 @@ import AdminInstructorAssignmentsCard from './AdminInstructorAssignmentsCard.jsx
 import AdminBulkAssignCard from './AdminBulkAssignCard.jsx';
 import AdminClearanceOverviewCard from './AdminClearanceOverviewCard.jsx';
 
-export default function AdminDashboard({ user, Header }) {
-  const [tab, setTab] = useState('users');
+export default function AdminDashboard({ user, Header, scannedStudent, onClearScan, onScanResolved, onOpenVerify }) {
+  const [tab, setTab] = useState(scannedStudent ? 'assignments' : 'users');
+
+  useEffect(() => {
+    if (scannedStudent?.student?.studentNumber) setTab('assignments');
+  }, [scannedStudent]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -185,7 +189,7 @@ export default function AdminDashboard({ user, Header }) {
               </form>
             </section>
 
-            <AdminClearanceOverviewCard data={data} />
+            <AdminClearanceOverviewCard data={data} scannedStudent={scannedStudent} onClearScan={onClearScan} onScanResolved={onScanResolved} onOpenVerify={onOpenVerify} />
           </div>
         )}
 

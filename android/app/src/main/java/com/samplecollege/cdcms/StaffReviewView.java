@@ -53,6 +53,8 @@ public final class StaffReviewView {
         void onFilterChanged(String status);
         void onSubmitDecision(String recordId, String decision, String remark);
         void onBulkApprove(List<String> recordIds);
+        void onScanQr();
+        void onClearScannedStudent();
     }
 
     private static final String[] FILTERS = { "Pending", "Rejected", "Approved", "All" };
@@ -77,6 +79,7 @@ public final class StaffReviewView {
         Mode mode,
         String activeFilter,
         JSONObject payload,
+        JSONObject scannedStudent,
         Actions actions
     ) {
         container.removeAllViews();
@@ -134,8 +137,52 @@ public final class StaffReviewView {
         filterScroll.addView(filterRow);
         container.addView(filterScroll, UiKit.spaced(ctx, 0, 0, 0, 10));
 
+        // Quick QR scanner button for walk-up student passes
+        Button scanQrBtn = UiKit.button(ctx, "Scan Student QR Pass", UiKit.PRIMARY, 0xFFFFFFFF);
+        scanQrBtn.setOnClickListener(v -> actions.onScanQr());
+        container.addView(scanQrBtn, UiKit.spaced(ctx, 0, 0, 0, 8));
+
+        // Active QR match banner (when a student's QR was scanned)
+        String scannedStudentNo = "";
+        if (scannedStudent != null) {
+            JSONObject st = scannedStudent.optJSONObject("student");
+            String vCode = UiKit.optText(scannedStudent, "verificationCode");
+            String sName = st == null ? "" : UiKit.optText(st, "fullName");
+            scannedStudentNo = st == null ? "" : UiKit.optText(st, "studentNumber");
+            String sProg = st == null ? "" : UiKit.optText(st, "programCode", "programName");
+            String sYear = st == null ? "" : UiKit.optText(st, "yearLevel");
+
+            LinearLayout banner = UiKit.callout(ctx, UiKit.PRIMARY_SOFT, UiKit.PRIMARY);
+            LinearLayout bTop = new LinearLayout(ctx);
+            bTop.setOrientation(LinearLayout.HORIZONTAL);
+            bTop.setGravity(Gravity.CENTER_VERTICAL);
+            bTop.addView(
+                UiKit.text(ctx, "QR PASS MATCHED" + (vCode.isEmpty() ? "" : " · " + vCode), 11, true, UiKit.PRIMARY),
+                UiKit.weightSpaced(ctx, 0, 0, 8, 0, 1f)
+            );
+            Button clearQrBtn = UiKit.outlineChip(ctx, "Clear");
+            clearQrBtn.setOnClickListener(v -> actions.onClearScannedStudent());
+            bTop.addView(clearQrBtn);
+            banner.addView(bTop);
+
+            if (!sName.isEmpty()) {
+                banner.addView(UiKit.text(ctx, sName, 15, true, UiKit.TEXT_DARK), UiKit.spaced(ctx, 0, 4, 0, 2));
+            }
+            StringBuilder bMeta = new StringBuilder();
+            if (!scannedStudentNo.isEmpty()) bMeta.append(scannedStudentNo);
+            if (!sProg.isEmpty()) { if (bMeta.length() > 0) bMeta.append(" · "); bMeta.append(sProg); }
+            if (!sYear.isEmpty()) { if (bMeta.length() > 0) bMeta.append(" · "); bMeta.append(sYear); }
+            if (bMeta.length() > 0) {
+                banner.addView(UiKit.text(ctx, bMeta.toString(), 12, false, UiKit.TEXT_MUTED));
+            }
+            container.addView(banner, UiKit.spaced(ctx, 0, 0, 0, 8));
+        }
+
         // Search input for quick queue lookup
         EditText searchInput = UiKit.input(ctx, "Search student name, ID, program, or code…", false);
+        if (!scannedStudentNo.isEmpty()) {
+            searchInput.setText(scannedStudentNo);
+        }
         container.addView(searchInput, UiKit.spaced(ctx, 0, 0, 0, 8));
 
         // Collect distinct Program and Requirement options from current queue
@@ -319,6 +366,10 @@ public final class StaffReviewView {
         });
 
         clearFiltersBtn.setOnClickListener(v -> {
+            if (scannedStudent != null) {
+                actions.onClearScannedStudent();
+                return;
+            }
             selectedProgram[0] = "";
             selectedReqKey[0] = "";
             if (searchInput.getText().length() > 0) {

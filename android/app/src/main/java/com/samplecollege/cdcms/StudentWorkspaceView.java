@@ -1,6 +1,8 @@
 package com.samplecollege.cdcms;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.Color;
 import android.content.Intent;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
@@ -143,10 +145,18 @@ public final class StudentWorkspaceView {
             }
         }
 
-        // Slip actions
+        // Slip actions (QR Pass first for quick counter scanning)
+        JSONObject verificationObj = request.optJSONObject("verification");
+        String qrSvgStr = verificationObj == null ? "" : UiKit.optText(verificationObj, "qrSvg");
+        boolean hasQr = qrSvgStr.trim().startsWith("<svg") && qrSvgStr.contains("</svg>");
+        if (hasQr) {
+            Button qrBtn = UiKit.button(ctx, "Show QR Pass", UiKit.PRIMARY, 0xFFFFFFFF);
+            qrBtn.setOnClickListener(v -> showQrPassDialog(ctx, request));
+            card.addView(qrBtn, UiKit.spaced(ctx, 0, 0, 0, 8));
+        }
         LinearLayout actionRow = new LinearLayout(ctx);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button printBtn = UiKit.button(ctx, "Print / PDF", UiKit.PRIMARY, 0xFFFFFFFF);
+        Button printBtn = UiKit.button(ctx, "Print / PDF", hasQr ? UiKit.BG_CARD : UiKit.PRIMARY, hasQr ? UiKit.TEXT_DARK : 0xFFFFFFFF);
         Button shareBtn = UiKit.button(ctx, "Share Slip", UiKit.BG_CARD, UiKit.TEXT_DARK);
         printBtn.setOnClickListener(v -> printClearanceSlip(ctx, request));
         shareBtn.setOnClickListener(v -> shareClearanceSlip(ctx, request));
@@ -216,6 +226,68 @@ public final class StudentWorkspaceView {
         }
 
         return card;
+    }
+
+    private static void showQrPassDialog(Context ctx, JSONObject request) {
+        JSONObject verification = request.optJSONObject("verification");
+        if (verification == null) return;
+        String vCode = UiKit.optText(verification, "code");
+        String qrSvg = UiKit.optText(verification, "qrSvg");
+        if (!qrSvg.trim().startsWith("<svg") || !qrSvg.contains("</svg>")) return;
+
+        JSONObject student = request.optJSONObject("student");
+        String fullName = student == null ? "" : UiKit.optText(student, "fullName");
+        String studentNo = student == null ? "" : UiKit.optText(student, "studentNumber");
+        String prog = student == null ? "" : UiKit.optText(student, "programCode");
+        if (prog.isEmpty() && student != null) prog = UiKit.optText(student, "programName");
+        String year = student == null ? "" : UiKit.optText(student, "yearLevel");
+
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        int pad = UiKit.dp(ctx, 18);
+        box.setPadding(pad, pad, pad, UiKit.dp(ctx, 8));
+
+        box.addView(UiKit.text(ctx, "STUDENT CLEARANCE QR PASS", 11, true, UiKit.PRIMARY));
+        if (!fullName.isEmpty()) {
+            TextView nameView = UiKit.text(ctx, fullName, 17, true, UiKit.TEXT_DARK);
+            nameView.setGravity(Gravity.CENTER);
+            box.addView(nameView, UiKit.spaced(ctx, 0, 4, 0, 2));
+        }
+        StringBuilder meta = new StringBuilder();
+        if (!studentNo.isEmpty()) meta.append(studentNo);
+        if (!prog.isEmpty()) { if (meta.length() > 0) meta.append(" · "); meta.append(prog); }
+        if (!year.isEmpty()) { if (meta.length() > 0) meta.append(" · "); meta.append(year); }
+        if (meta.length() > 0) {
+            TextView metaView = UiKit.text(ctx, meta.toString(), 12, false, UiKit.TEXT_MUTED);
+            metaView.setGravity(Gravity.CENTER);
+            box.addView(metaView, UiKit.spaced(ctx, 0, 0, 0, 12));
+        }
+
+        WebView qrView = new WebView(ctx);
+        qrView.setBackgroundColor(Color.WHITE);
+        String b64 = Base64.encodeToString(qrSvg.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        String html = "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+            + "<body style='margin:0;padding:8px;background:#ffffff;display:flex;align-items:center;justify-content:center;'>"
+            + "<img src='data:image/svg+xml;base64," + b64 + "' style='width:210px;height:210px;display:block;' alt='QR' />"
+            + "</body></html>";
+        qrView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(UiKit.dp(ctx, 232), UiKit.dp(ctx, 232));
+        box.addView(qrView, qrLp);
+
+        if (!vCode.isEmpty()) {
+            box.addView(UiKit.text(ctx, vCode, 14, true, UiKit.PRIMARY), UiKit.spaced(ctx, 0, 10, 0, 4));
+        }
+        TextView hint = UiKit.text(ctx, "Show this QR to your Librarian, Instructor, Adviser, Office Staff, or Admin.", 12, false, UiKit.TEXT_MUTED);
+        hint.setGravity(Gravity.CENTER);
+        box.addView(hint, UiKit.spaced(ctx, 0, 2, 0, 0));
+
+        AlertDialog dialog = new AlertDialog.Builder(ctx)
+            .setView(box)
+            .setPositiveButton("Done", null)
+            .create();
+        dialog.setOnDismissListener(d -> qrView.destroy());
+        dialog.show();
     }
 
     private static void renderGroupedRequirements(

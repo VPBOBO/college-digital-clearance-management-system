@@ -1,3 +1,4 @@
+import { extractVerifyCode, resolveStudentFromQr } from './qrScan.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import QuickRemarkChips from './QuickRemarkChips.jsx';
 import ReviewQueueToolbar, { filterReviewItems } from './ReviewQueueToolbar.jsx';
@@ -191,9 +192,40 @@ function InstructorReviewItem({ item, onDecision, busy, selectable, selected, on
   );
 }
 
-export default function InstructorDashboard({ user, Header }) {
-  const [filter, setFilter] = useState('Pending');
-  const [search, setSearch] = useState('');
+export default function InstructorDashboard({ user, Header, scannedStudent, onClearScan, onScanResolved, onOpenVerify }) {
+  const [filter, setFilter] = useState(scannedStudent ? 'All' : 'Pending');
+  const [search, setSearch] = useState(scannedStudent?.student?.studentNumber || '');
+  const [scanError, setScanError] = useState('');
+
+  useEffect(() => {
+    if (scannedStudent?.student?.studentNumber) {
+      setFilter('All');
+      setRequirementCode('');
+      setProgramName('');
+      setSearch(scannedStudent.student.studentNumber);
+      setScanError('');
+    }
+  }, [scannedStudent]);
+
+  async function handleSearchChange(val) {
+    setSearch(val);
+    setScanError('');
+    const code = extractVerifyCode(val);
+    if (!code) return;
+    try {
+      const resolved = await resolveStudentFromQr(code);
+      if (resolved?.student?.studentNumber) {
+        onScanResolved?.(resolved);
+        setFilter('All');
+        setRequirementCode('');
+        setProgramName('');
+        setSearch(resolved.student.studentNumber);
+        setMessage(`Matched student from QR: ${resolved.student.fullName} (${resolved.student.studentNumber}).`);
+      }
+    } catch (e) {
+      setScanError(e.message || 'QR code was not recognized.');
+    }
+  }
   const [requirementCode, setRequirementCode] = useState('');
   const [programName, setProgramName] = useState('');
   const [items, setItems] = useState([]);
@@ -328,7 +360,7 @@ export default function InstructorDashboard({ user, Header }) {
           onStatusChange={setFilter}
           statusAllLabel="All Assigned"
           search={search}
-          onSearchChange={setSearch}
+          onSearchChange={handleSearchChange}
           requirementCode={requirementCode}
           onRequirementChange={setRequirementCode}
           programName={programName}
@@ -337,6 +369,20 @@ export default function InstructorDashboard({ user, Header }) {
           busy={busy}
         />
 
+        {scannedStudent?.student && (
+          <div className="qr-match-banner">
+            <div>
+              <span className="eyebrow">QR PASS MATCHED · {scannedStudent.verificationCode}</span>
+              <b>{scannedStudent.student.fullName}</b>{' '}
+              <span className="muted">({scannedStudent.student.studentNumber} · {[scannedStudent.student.programCode || scannedStudent.student.programName, scannedStudent.student.yearLevel].filter(Boolean).join(' · ')})</span>
+            </div>
+            <div className="button-row">
+              {onOpenVerify && <button type="button" className="secondary compact" onClick={() => onOpenVerify(scannedStudent.verificationCode)}>View full slip</button>}
+              <button type="button" className="secondary compact" onClick={() => { onClearScan?.(); setSearch(''); setFilter('Pending'); setMessage(''); }}>Clear QR match</button>
+            </div>
+          </div>
+        )}
+        {scanError && <div className="notice error">{scanError}</div>}
         {hasNarrowFilter && (
           <p className="queue-match-note">
             Showing {filteredItems.length} of {items.length} items.

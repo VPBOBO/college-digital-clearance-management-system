@@ -77,7 +77,7 @@ export default function ReviewQueueToolbar({
           className="queue-search"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search student name, ID, program, or code…"
+          placeholder="Search student, ID, or scan QR code…"
           aria-label="Search review queue"
         />
 
