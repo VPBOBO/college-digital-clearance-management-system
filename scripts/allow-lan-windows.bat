@@ -16,4 +16,10 @@ netsh advfirewall firewall add rule name="CDCMS Android Discovery" dir=in action
 
 echo.
 echo Windows Firewall rules added for Private Wi-Fi networks (TCP 3000, TCP 5173, UDP 41234).
+echo.
+echo Current Windows network profile(s):
+powershell -NoProfile -Command "Get-NetConnectionProfile | Format-Table Name,NetworkCategory -AutoSize" 2>nul
+echo If your Wi-Fi shows "Public" above, open Settings - Network ^& internet - Wi-Fi,
+echo click your Wi-Fi network, and switch Network profile type to "Private network".
+echo.
 pause

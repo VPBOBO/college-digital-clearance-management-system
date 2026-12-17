@@ -12,6 +12,11 @@ const webDir = path.join(root, 'web');
 const envPath = path.join(backendDir, '.env');
 const envExamplePath = path.join(backendDir, '.env.example');
 const isWin = process.platform === 'win32';
+const nodeMajor = Number.parseInt(process.versions.node.split('.')[0], 10);
+if (Number.isFinite(nodeMajor) && nodeMajor < 20) {
+  console.error(`Node.js 20+ is required (detected v${process.versions.node}). Install Node.js 22 LTS from https://nodejs.org/ and try again.`);
+  process.exit(1);
+}
 
 function runNpm(args, cwd) {
   const res = spawnSync(isWin ? 'npm.cmd' : 'npm', args, {
@@ -123,7 +128,13 @@ async function ensureDatabase() {
         continue;
       }
       console.error('\nCould not connect to PostgreSQL:', err.message);
-      console.error('Check that PostgreSQL is running on port 5432 and DATABASE_URL in backend/.env is correct.');
+      if (err.code === 'ECONNREFUSED') {
+        console.error(isWin
+          ? 'PostgreSQL does not appear to be running. Open Services (services.msc), start "postgresql-x64-*", and run start-windows.bat again.'
+          : 'PostgreSQL does not appear to be running. Start it (e.g., "sudo systemctl start postgresql") and run ./start-linux.sh again.');
+      } else {
+        console.error('Check that PostgreSQL is running on port 5432 and DATABASE_URL in backend/.env is correct.');
+      }
       process.exit(1);
     }
   }
